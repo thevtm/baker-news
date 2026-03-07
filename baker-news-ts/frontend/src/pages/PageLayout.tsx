@@ -15,6 +15,8 @@ const header_style = sprinkles({
 });
 
 const main_style = sprinkles({
+  background: "orange-100",
+
   minHeight: "32rem",
 
   display: "flex",
