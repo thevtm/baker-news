@@ -43,12 +43,23 @@ export type PGMQArchiveMessageQueryFunction = (
   tx?: DBOrTx
 ) => Promise<QueryReturnType<void>>;
 
+export type PGMQMetricsQueryFunction = (queue_name: string, tx?: DBOrTx) => Promise<QueryReturnType<PGMQMetrics>>;
+
 export interface PGMQMessage {
   msg_id: string;
   read_counter: number;
   enqueued_at: Date;
   visibility_timeout: Date;
   message: object;
+}
+
+export interface PGMQMetrics {
+  queue_name: string;
+  queue_length: number;
+  newest_msg_age_sec: number | null;
+  oldest_msg_age_sec: number | null;
+  total_messages: number;
+  scrape_time: Date;
 }
 
 export function makePGMQCreateQueueQuery(db: DBOrTx): PGMQCreateQueueQueryFunction {
@@ -134,6 +145,29 @@ export function makePGMQArchiveMessageQuery(db: DBOrTx): PGMQArchiveMessageQuery
     }
 
     return { success: true };
+  };
+}
+
+export function makePGMQMetricsQuery(db: DBOrTx): PGMQMetricsQueryFunction {
+  return async (queue_name, tx = db) => {
+    const result = await tx.execute(sql`SELECT * from pgmq.metrics(${queue_name});`);
+
+    if (result.rowCount === 0) {
+      return { success: false, error: "Failed to get queue metrics" };
+    }
+
+    const row = result.rows[0];
+
+    const metrics: PGMQMetrics = {
+      queue_name: row.queue_name as string,
+      queue_length: parseInt(row.queue_length as string, 10),
+      newest_msg_age_sec: row.newest_msg_age_sec as number | null,
+      oldest_msg_age_sec: row.oldest_msg_age_sec as number | null,
+      total_messages: parseInt(row.total_messages as string, 10),
+      scrape_time: new Date(row.scrape_time as string),
+    };
+
+    return { success: true, data: metrics };
   };
 }
 

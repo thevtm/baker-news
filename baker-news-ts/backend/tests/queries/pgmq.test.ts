@@ -25,6 +25,18 @@ Deno.test("PGMQ", disable_leaks_test_options, async () => {
 
   const message_id = send_message_result.data!;
 
+  // Get metrics for the queue
+  const metrics_result = await queries.pgmqMetrics(queue_name);
+  expect(metrics_result.success).toBe(true);
+
+  expect(metrics_result.data).toBeDefined();
+  expect(metrics_result.data!.queue_name).toBe(queue_name);
+  expect(metrics_result.data!.queue_length).toBe(1);
+  expect(metrics_result.data!.total_messages).toBe(1);
+  expect(metrics_result.data!.oldest_msg_age_sec).toBeLessThan(1);
+  expect(metrics_result.data!.newest_msg_age_sec).toBeLessThan(1);
+  expect(metrics_result.data!.scrape_time).toBeInstanceOf(Date);
+
   // Read the message from the queue
   const read_message_result = await queries.pgmqReadMessage(queue_name, 30, 1);
 

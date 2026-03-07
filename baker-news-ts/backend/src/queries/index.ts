@@ -6,6 +6,7 @@ import { CommentExistsQueryFunction, createCommentExistsQuery } from "./comment-
 import * as pgmq from "./pgmq.ts";
 
 export * from "./types.ts";
+export * from "./pgmq.ts";
 
 export type Queries = {
   userExists: UserExistsQueryFunction;
@@ -17,8 +18,10 @@ export type Queries = {
   pgmqSendMessage: pgmq.PGMQSendMessageQueryFunction;
   pgmqReadMessage: pgmq.PGMQReadMessageQueryFunction;
   pgmqReadMessageWithPoll: pgmq.PGMQReadMessageWithPollQueryFunction;
+  pgmqPopMessage: pgmq.PGMQPopMessageQueryFunction;
   pgmqDeleteMessage: pgmq.PGMQDeleteMessageQueryFunction;
   pgmqArchiveMessage: pgmq.PGMQArchiveMessageQueryFunction;
+  pgmqMetrics: pgmq.PGMQMetricsQueryFunction;
 };
 
 export function createQueries(db: DBOrTx): Queries {
@@ -32,7 +35,9 @@ export function createQueries(db: DBOrTx): Queries {
     pgmqSendMessage: pgmq.makePGMQSendMessageQuery(db),
     pgmqReadMessage: pgmq.makePGMQReadMessageQuery(db),
     pgmqReadMessageWithPoll: pgmq.makePGMQReadMessageWithPollQuery(db),
+    pgmqPopMessage: pgmq.makePGMQPopMessageQuery(db),
     pgmqDeleteMessage: pgmq.makePGMQDeleteMessageQuery(db),
     pgmqArchiveMessage: pgmq.makePGMQArchiveMessageQuery(db),
+    pgmqMetrics: pgmq.makePGMQMetricsQuery(db),
   };
 }
