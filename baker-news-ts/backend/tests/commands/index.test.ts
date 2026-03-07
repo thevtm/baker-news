@@ -9,7 +9,7 @@ import { createQueries } from "../../src/queries/index.ts";
 import { createEvents, Event, EventType } from "../../src/events/index.ts";
 
 import { InitializeDatabaseForTests } from "../helpers/db.ts";
-import { disable_leaks_test_options } from "../helpers/disable-leaks-config.ts";
+import { disable_leaks_test_options } from "../helpers/test-config.ts";
 
 Deno.test("smoke test", disable_leaks_test_options, async () => {
   const { db, clear_db } = await InitializeDatabaseForTests();

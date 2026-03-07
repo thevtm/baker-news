@@ -1,7 +1,7 @@
 import _ from "lodash";
 
 import { InitializeDatabaseForTests } from "./helpers/db.ts";
-import { disable_leaks_test_options } from "./helpers/disable-leaks-config.ts";
+import { disable_leaks_test_options } from "./helpers/test-config.ts";
 
 import { seed } from "../src/seed.ts";
 
