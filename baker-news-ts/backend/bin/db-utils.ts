@@ -12,7 +12,12 @@ function getDatabaseName(): string {
 
 function createPSQLCommand(sql_command: string): ProcessPromise {
   const compose_file_path = new URL("../compose.yml", new URL(".", import.meta.url)).pathname;
-  return $`podman compose --file ${compose_file_path} exec postgres sh -c ${`psql -U postgres -c "${sql_command}"`}`;
+  return $`podman compose --file ${compose_file_path} exec postgres sh -c ${`psql -U postgres -tA --pset=pager=off -c "${sql_command}"`}`;
+}
+
+async function databaseExists(database_name: string): Promise<boolean> {
+  const output = await createPSQLCommand(`SELECT 1 FROM pg_database WHERE datname = '${database_name}';`);
+  return output.stdout.split("\n").some((line) => line.trim() === "1");
 }
 
 async function createDatabase() {
@@ -22,6 +27,12 @@ async function createDatabase() {
   const sql_command = `CREATE DATABASE ${database_name};`;
 
   try {
+    if (await databaseExists(database_name)) {
+      console.log(`Database "${database_name}" already exists, skipping.`);
+      return;
+    }
+
+
     await createPSQLCommand(sql_command);
     console.log(`Database "${database_name}" created successfully.`);
   } catch (error) {
