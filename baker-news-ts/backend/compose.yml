@@ -1,3 +1,5 @@
+name: baker-news-ts
+
 services:
   postgres:
     container_name: postgres
