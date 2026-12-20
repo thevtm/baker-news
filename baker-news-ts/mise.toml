@@ -25,6 +25,11 @@ run = [
   "until podman exec postgres pg_isready --quiet -h 127.0.0.1 -U \"$POSTGRES_USER\"; do sleep 1; done",
 ]
 
+[tasks.db-down]
+description = "Stop Postgres and pgAdmin (podman compose)"
+dir = "{{config_root}}/backend"
+run = "podman compose down"
+
 [tasks.seed]
 description = "Seed the database with fake data, slowly, so you can watch it arrive live"
 dir = "{{config_root}}/backend"
