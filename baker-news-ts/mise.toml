@@ -3,10 +3,32 @@ deno = "2.2.12"
 node = "23.10.0"
 pnpm = "10.7.1"
 
+[env]
+# POSTGRES_* variables used by backend/compose.yml (also loaded by direnv)
+_.source = "{{config_root}}/backend/.envrc"
+
+[tasks.setup]
+description = "Install dependencies, start services and migrate the databases (no seed)"
+depends = ["db-up"]
+run = [
+  "cd backend && deno install",
+  "cd frontend && pnpm install",
+  "cd backend && deno run db:migrate && NODE_ENV=test deno run db:migrate",
+]
+
 [tasks.db-up]
-description = "Start Postgres and pgAdmin (podman compose)"
+description = "Start Postgres and pgAdmin (podman compose) and wait until Postgres accepts connections"
 dir = "{{config_root}}/backend"
-run = "podman compose up --detach"
+run = [
+  "podman compose up --detach",
+  # TCP check: on first start the image runs init scripts on a socket-only server first
+  "until podman exec postgres pg_isready --quiet -h 127.0.0.1 -U \"$POSTGRES_USER\"; do sleep 1; done",
+]
+
+[tasks.seed]
+description = "Seed the database with fake data, slowly, so you can watch it arrive live"
+dir = "{{config_root}}/backend"
+run = "deno run db:seed"
 
 [tasks."dev:backend"]
 hide = true
