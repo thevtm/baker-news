@@ -100,7 +100,7 @@ func VoteButton(params VoteButtonParams) templ.Component {
 			templ_7745c5c3_Var3 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		var templ_7745c5c3_Var4 = []any{"inline-flex items-center justify-center w-5 h-5 my-px rounded text-lg leading-none",
+		var templ_7745c5c3_Var4 = []any{"inline-flex items-center justify-center w-5 h-5 my-px rounded-none text-lg leading-none",
 			lo.If(params.Active, "bg-orange-200 text-orange-600").Else("bg-gray-200 text-gray-400 hover:bg-gray-300 hover:text-gray-600")}
 		templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var4...)
 		if templ_7745c5c3_Err != nil {
