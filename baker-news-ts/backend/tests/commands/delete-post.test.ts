@@ -1,13 +1,12 @@
-import _ from "lodash";
 import { expect } from "jsr:@std/expect";
-import { spy } from "jsr:@std/testing/mock";
 
 import { createCommands } from "../../src/commands/index.ts";
 import { createQueries } from "../../src/queries/index.ts";
-import { createEvents, EventType } from "../../src/events/index.ts";
+import { createEvents } from "../../src/events/index.ts";
 
 import { InitializeDatabaseForTests } from "../helpers/db.ts";
-import { disable_leaks_test_options } from "../helpers/disable-leaks-config.ts";
+import { disable_leaks_test_options } from "../helpers/test-config.ts";
+import { eventsInQueueCount, popEventFromQueue } from "../helpers/events.ts";
 
 Deno.test("deletes post", disable_leaks_test_options, async () => {
   const { db, clear_db } = await InitializeDatabaseForTests();
@@ -15,10 +14,6 @@ Deno.test("deletes post", disable_leaks_test_options, async () => {
   const queries = createQueries(db);
   const events = createEvents(queries);
   const commands = createCommands(db, queries, events);
-
-  // Spy on events
-  const events_spy = spy();
-  events.subject.subscribe(events_spy);
 
   // Create User
   const user_result = await commands.createUser({ username: "testuser" });
@@ -34,9 +29,12 @@ Deno.test("deletes post", disable_leaks_test_options, async () => {
   });
   expect(post_result.success).toBe(true);
 
+  await popEventFromQueue(db);
   const post_id = post_result.data!.post.id;
 
   // Delete Post
+  expect(await eventsInQueueCount(db)).toBe(0);
+
   const delete_result = await commands.deletePost({ postId: post_id });
 
   expect(delete_result.success).toBe(true);
@@ -44,8 +42,7 @@ Deno.test("deletes post", disable_leaks_test_options, async () => {
   expect(delete_result.data!.post.deletedAt).not.toBeNull();
 
   // Check if event was emitted
-  const event = _.last(events_spy.calls)!.args[0] as Event;
-  expect(event.type).toBe(EventType.USER_DELETED_POST);
+  expect(await eventsInQueueCount(db)).toBe(1);
 
   await clear_db();
 });
