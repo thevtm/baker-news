@@ -38,25 +38,30 @@ export function makeEventListenerWorker(db: DBOrTx, queries: Queries, dispatchFn
 
       console.log("Received message", event_po);
 
-      if (event_po.type === persisted.EventTypePO.USER_CREATED_POST) {
-        await handle_user_created_post(db, message, dispatchFn);
-      } else if (event_po.type === persisted.EventTypePO.USER_DELETED_POST) {
-        await handle_user_deleted_post(db, message, dispatchFn);
-      } else if (event_po.type === persisted.EventTypePO.USER_VOTED_POST) {
-        await handle_user_voted_post(db, message, dispatchFn);
-      } else if (event_po.type === persisted.EventTypePO.USER_CREATED_COMMENT) {
-        await handle_user_created_comment(db, message, dispatchFn);
-      } else if (event_po.type === persisted.EventTypePO.USER_VOTED_COMMENT) {
-        await handle_user_voted_comment(db, message, dispatchFn);
-      } else {
-        console.error("Unknown event type", event_po.type);
-        return;
-      }
+      await processEventPO(db, message, dispatchFn);
 
       const archive_result = await queries.pgmqArchiveMessage(persisted.QUEUE_NAME, message.msg_id);
       invariant(archive_result.success, "Error archiving message");
     }
   };
+}
+
+export async function processEventPO(db: DBOrTx, message: PGMQMessage, dispatchFn: (event: application.Event) => void) {
+  const event_po = message.message as persisted.EventPO;
+
+  if (event_po.type === persisted.EventTypePO.USER_CREATED_POST) {
+    await handle_user_created_post(db, message, dispatchFn);
+  } else if (event_po.type === persisted.EventTypePO.USER_DELETED_POST) {
+    await handle_user_deleted_post(db, message, dispatchFn);
+  } else if (event_po.type === persisted.EventTypePO.USER_VOTED_POST) {
+    await handle_user_voted_post(db, message, dispatchFn);
+  } else if (event_po.type === persisted.EventTypePO.USER_CREATED_COMMENT) {
+    await handle_user_created_comment(db, message, dispatchFn);
+  } else if (event_po.type === persisted.EventTypePO.USER_VOTED_COMMENT) {
+    await handle_user_voted_comment(db, message, dispatchFn);
+  } else {
+    throw new Error(`Unknown event type: ${event_po.type}`);
+  }
 }
 
 async function handle_user_created_post(
