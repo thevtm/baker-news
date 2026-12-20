@@ -1,0 +1,24 @@
+[tools]
+deno = "2.2.12"
+node = "23.10.0"
+pnpm = "10.7.1"
+
+[tasks.db-up]
+description = "Start Postgres and pgAdmin (podman compose)"
+dir = "{{config_root}}/backend"
+run = "podman compose up --detach"
+
+[tasks."dev:backend"]
+hide = true
+depends = ["db-up"]
+dir = "{{config_root}}/backend"
+run = "deno run dev"
+
+[tasks."dev:frontend"]
+hide = true
+dir = "{{config_root}}/frontend"
+run = "pnpm run dev"
+
+[tasks.dev]
+description = "Start services, backend and frontend"
+depends = ["dev:backend", "dev:frontend"]
