@@ -10,7 +10,7 @@
     "db:seed": "deno run --allow-all ./src/seed.ts",
     "db:reset": "deno run db:drop && deno run db:create && deno run db:migrate",
 
-    "test": "NODE_ENV=test deno test"
+    "test": "NODE_ENV=test deno test --allow-all"
   },
   "imports": {
     "@std/assert": "jsr:@std/assert@1",
