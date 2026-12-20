@@ -1,11 +1,16 @@
 # TODO
 
 - [x] Comments Hierarchy
-- [ ] Create Post
-- [ ] Delete Post
-- [ ] Create Comment
+- [x] Create Post
+- [x] Delete Post
+- [x] Create Comment
 - [ ] Delete Comment
 - [ ] Frontend testing
   - [ ] Contract testing
   - [ ] Storybook
 - [ ] `pgmq`
+  - [x] Set Up
+  - [x] Queries
+  - [ ] Refactor Post Vote to emit event and handle it through `pgmq`
+  - [ ] Fix tests
+- [ ] Fix Create Post Form error message
