@@ -34,10 +34,10 @@ export function makeGetPostFeedRoute(db: DBOrTx, events: Events) {
         yield user_voted_comment(event, userId);
       else if (
         event.type === EventType.USER_CREATED_COMMENT &&
-        (event.data as UserVotedCommentEventData).comment.postId === postId
+        (event.data as UserCreatedCommentEventData).comment.postId === postId
       )
         yield user_created_comment(event);
-      else invariant(false, `Unknown event type "${event.type}"`);
+      // Ignore events for other posts and event types this feed doesn't handle
     }
   };
 }

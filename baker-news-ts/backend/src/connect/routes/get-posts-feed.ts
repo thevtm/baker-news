@@ -21,7 +21,7 @@ export function makeGetPostsFeedRoute(db: DBOrTx, events: Events) {
       if (event.type === EventType.USER_VOTED_POST) yield user_voted_post(event, userId);
       else if (event.type === EventType.USER_CREATED_POST) yield user_created_post(event);
       else if (event.type === EventType.USER_DELETED_POST) yield user_deleted_post(event);
-      else invariant(false, `Unknown event type "${event.type}"`);
+      // Ignore event types this feed doesn't handle
     }
   };
 }
