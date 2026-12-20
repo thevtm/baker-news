@@ -11,6 +11,6 @@
 - [ ] `pgmq`
   - [x] Set Up
   - [x] Queries
-  - [ ] Refactor Post Vote to emit event and handle it through `pgmq`
+  - [x] Refactor Post Vote to emit event and handle it through `pgmq`
   - [ ] Fix tests
 - [ ] Fix Create Post Form error message
