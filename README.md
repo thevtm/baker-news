@@ -29,10 +29,10 @@ A Hacker News clone built to experiment with Deno as a backend runtime and PGMQ 
 | Layer    | Technology                                                                                                       |
 | -------- | ---------------------------------------------------------------------------------------------------------------- |
 | Language | TypeScript                                                                                                       |
-| Frontend | React, TypeScript, [Vanilla Extract](https://vanilla-extract.style/)                                             |
-| Backend  | [Deno](https://deno.com/), [ConnectRPC (gRPC)](https://connectrpc.com/), [DrizzleORM](https://orm.drizzle.team/) |
+| Frontend | React, [Vite](https://vite.dev/), [TanStack Router](https://tanstack.com/router), [Valtio](https://valtio.dev/), [Vanilla Extract](https://vanilla-extract.style/) |
+| Backend  | [Deno](https://deno.com/), [Fastify](https://fastify.dev/), [ConnectRPC (gRPC)](https://connectrpc.com/), [DrizzleORM](https://orm.drizzle.team/) |
 | Database | PostgreSQL                                                                                                       |
-| Queue    | [pgmq](https://github.com/tembo-io/pgmq)                                                                         |
+| Queue    | [pgmq](https://github.com/pgmq/pgmq)                                                                             |
 
 ---
 
