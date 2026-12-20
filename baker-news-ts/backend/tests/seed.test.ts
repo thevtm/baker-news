@@ -10,7 +10,7 @@ Deno.test("seed", disable_leaks_test_options, async () => {
 
   // Check
   try {
-    await seed(db);
+    await seed(db, { withDelays: false });
   } catch (error) {
     throw new Error(`Seeding failed: ${error}`);
   }

@@ -10,7 +10,7 @@ import { createQueries } from "./queries/index.ts";
 import { createEvents } from "./events/index.ts";
 import { DBOrTx } from "./db/index.ts";
 
-export async function seed(db: DBOrTx = global_db) {
+export async function seed(db: DBOrTx = global_db, { withDelays = true } = {}) {
   // Constants
   const NUM_USERS = 100;
   const NUM_POSTS = 10;
@@ -18,6 +18,7 @@ export async function seed(db: DBOrTx = global_db) {
   const NUM_CHILD_COMMENTS = 20;
   const NUM_POST_VOTES = 200;
   const NUM_COMMENT_VOTES = 100;
+  const DELAY_MS = 50;
 
   // Dependencies
 
@@ -50,7 +51,7 @@ export async function seed(db: DBOrTx = global_db) {
     if (!result.success) throw new Error(`Failed to create post: ${result.error}`);
     post_ids[i] = result.data!.post.id;
 
-    await sleep(50);
+    if (withDelays) await sleep(DELAY_MS);
   }
 
   console.log(`Seeded ${NUM_POSTS} posts.`);
@@ -67,7 +68,7 @@ export async function seed(db: DBOrTx = global_db) {
     if (!result.success) throw new Error(`Failed to create root comment: ${result.error}`);
     comment_ids[i] = result.data!.comment.id;
 
-    await sleep(50);
+    if (withDelays) await sleep(DELAY_MS);
   }
 
   console.log(`Seeded ${NUM_ROOT_COMMENTS} root comments.`);
@@ -81,7 +82,7 @@ export async function seed(db: DBOrTx = global_db) {
     });
     if (!result.success) throw new Error(`Failed to create child comment: ${result.error}`);
 
-    await sleep(50);
+    if (withDelays) await sleep(DELAY_MS);
   }
 
   console.log(`Seeded ${NUM_CHILD_COMMENTS} child comments.`);
@@ -95,7 +96,7 @@ export async function seed(db: DBOrTx = global_db) {
     });
     if (!result.success) throw new Error(`Failed to vote on post: ${result.error}`);
 
-    await sleep(50);
+    if (withDelays) await sleep(DELAY_MS);
   }
 
   console.log(`Seeded ${NUM_POST_VOTES} post votes.`);
@@ -109,7 +110,7 @@ export async function seed(db: DBOrTx = global_db) {
     });
     if (!result.success) throw new Error(`Failed to vote on comment: ${result.error}`);
 
-    await sleep(50);
+    if (withDelays) await sleep(DELAY_MS);
   }
 
   console.log(`Seeded ${NUM_COMMENT_VOTES} comment votes.`);
