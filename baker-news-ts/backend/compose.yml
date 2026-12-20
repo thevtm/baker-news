@@ -12,6 +12,7 @@ services:
       - "5432:5432"
     volumes:
       - ./compose/postgres/data:/var/lib/postgresql/data
+      - ./compose/postgres/init:/docker-entrypoint-initdb.d:ro
 
   pgadmin:
     container_name: pgadmin
