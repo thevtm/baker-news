@@ -10,6 +10,7 @@ import { createEvents } from "../../../src/events/index.ts";
 
 import { InitializeDatabaseForTests } from "../../helpers/db.ts";
 import { disable_leaks_test_options } from "../../helpers/test-config.ts";
+import { eventsInQueueCount, popEventFromQueue, processOneEvent } from "../../helpers/events.ts";
 
 Deno.test("GetPostsFeed", disable_leaks_test_options, async () => {
   const { db, clear_db } = await InitializeDatabaseForTests();
@@ -34,6 +35,10 @@ Deno.test("GetPostsFeed", disable_leaks_test_options, async () => {
     authorId: user_id,
   });
   expect(post_data.success).toBe(true);
+  const post_id = post_data.data!.post.id;
+
+  // Drop the create-post event so the queue only holds what this test triggers
+  await popEventFromQueue(db);
 
   // Make request for the initial post list
   const feed = client.getPostsFeed({ userId: user_id });
@@ -55,20 +60,23 @@ Deno.test("GetPostsFeed", disable_leaks_test_options, async () => {
   expect(initial_posts.posts[0].title).toBe("test_post 1");
   expect(initial_posts.posts[0].score).toBe(0);
 
-  // Vote for the first post
-  const vote_post_promise = commands
-    .votePost({
-      userId: user_id,
-      postId: post_data.data!.post.id,
-      voteType: schema.VoteType.UP_VOTE,
-    })
-    .then((vote_post_response) => {
-      expect(vote_post_response.success).toBe(true);
-    });
+  // Wait for the next feed message before the vote event is dispatched
+  const next_response_promise = iterator.next();
+
+  // Vote for the post
+  const vote_post_result = await commands.votePost({
+    userId: user_id,
+    postId: post_id,
+    voteType: schema.VoteType.UP_VOTE,
+  });
+  expect(vote_post_result.success).toBe(true);
+
+  // Stand in for the worker: move the vote event from the queue to subscribers
+  expect(await eventsInQueueCount(db)).toBe(1);
+  await processOneEvent(db, events);
 
   // Check the event
-  response_it = await iterator.next();
-  await vote_post_promise;
+  response_it = await next_response_promise;
 
   expect(response_it.done).toBe(false);
 
@@ -80,7 +88,7 @@ Deno.test("GetPostsFeed", disable_leaks_test_options, async () => {
   expect(successful_vote_response.event.case).toBe("userVotedPost");
 
   const post_score_changed_event = successful_vote_response.event.value as proto.UserVotedPost;
-  expect(post_score_changed_event.vote?.postId).toBe(post_data.data!.post.id);
+  expect(post_score_changed_event.vote?.postId).toBe(post_id);
   expect(post_score_changed_event.newScore).toBe(1);
 
   await clear_db();
