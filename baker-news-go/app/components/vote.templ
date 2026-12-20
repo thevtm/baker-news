@@ -22,8 +22,12 @@ type VoteButtonParams struct {
 }
 
 templ VoteButton(params VoteButtonParams) {
+  // Hover previews the result halfway: both states meet at orange-100/400.
+  // htmx adds .htmx-request while the vote is pending: dim and block clicks.
   <button class={ "inline-flex items-center justify-center w-5 h-5 my-px rounded-none text-lg leading-none",
-    lo.If(params.Active, "bg-orange-200 text-orange-600").Else("bg-gray-200 text-gray-400 hover:bg-gray-300 hover:text-gray-600") }
+    "hover:bg-orange-100 hover:text-orange-400",
+    "[&.htmx-request]:opacity-50 [&.htmx-request]:pointer-events-none",
+    lo.If(params.Active, "bg-orange-200 text-orange-600").Else("bg-gray-200 text-gray-400") }
     hx-post={ params.HxPost }
     hx-target={ params.HxTarget }
     hx-swap={ params.HxSwap }
