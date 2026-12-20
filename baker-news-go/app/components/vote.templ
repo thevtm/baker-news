@@ -5,11 +5,11 @@ import (
 )
 
 templ VoteIconUp() {
-  🔼
+  ▲
 }
 
 templ VoteIconDown() {
-  🔽
+  ▼
 }
 
 type VoteButtonParams struct {
@@ -22,7 +22,8 @@ type VoteButtonParams struct {
 }
 
 templ VoteButton(params VoteButtonParams) {
-  <button class={ lo.If(params.Active, "").Else("grayscale") }
+  <button class={ "inline-flex items-center justify-center w-5 h-5 my-px rounded text-lg leading-none",
+    lo.If(params.Active, "bg-orange-200 text-orange-600").Else("bg-gray-200 text-gray-400 hover:bg-gray-300 hover:text-gray-600") }
     hx-post={ params.HxPost }
     hx-target={ params.HxTarget }
     hx-swap={ params.HxSwap }
