@@ -1,0 +1,186 @@
+[tools]
+go = "1.27.5"
+
+[env]
+LOG_LEVEL = "DEBUG"
+POSTGRES_HOST = "localhost"
+POSTGRES_PORT = "5432"
+POSTGRES_USER = "postgres"
+POSTGRES_PASSWORD = "password"
+POSTGRES_DATABASE_NAME = "baker_news"
+POSTGRES_URI = "postgres://{{env.POSTGRES_USER}}:{{env.POSTGRES_PASSWORD}}@{{env.POSTGRES_HOST}}:{{env.POSTGRES_PORT}}"
+DATABASE_URI = "{{env.POSTGRES_URI}}/{{env.POSTGRES_DATABASE_NAME}}"
+# Read by goose, so `mise run goose -- <command>` needs no flags
+GOOSE_DRIVER = "pgx"
+GOOSE_DBSTRING = "{{env.DATABASE_URI}}"
+GOOSE_MIGRATION_DIR = "{{config_root}}/state/sql/migrations"
+
+[vars]
+binary = "/tmp/bin/baker-news"
+goose = "go run github.com/pressly/goose/v3/cmd/goose@v3.22.1"
+
+# ======================================================================
+# Setup & development
+# ======================================================================
+
+[tasks.setup]
+description = "Download Go modules, start services, create and migrate the database (no seed)"
+run = [
+  "go mod download",
+  { task = "db-up" },
+  { task = "db:create" },
+  { task = "db:migrate" },
+]
+
+[tasks.dev]
+description = "Start services and run the application, rebuilding on file changes"
+depends = ["db-up"]
+run = '''
+go run github.com/cosmtrek/air@v1.43.0 \
+  --build.cmd "mise run build" \
+  --build.bin "{{vars.binary}}" \
+  --build.delay "100" \
+  --build.exclude_dir "docker-compose" \
+  --build.include_ext "go, tpl, tmpl, templ, html, css, scss, js, ts, sql, jpeg, jpg, gif, png, bmp, svg, webp, ico" \
+  --misc.clean_on_exit "true"
+'''
+
+[tasks.build]
+description = "Generate templ and sqlc code, then build the application"
+depends = ["templ", "sqlc"]
+run = "go build -tags=assert -o={{vars.binary}} ./cmd/baker-news"
+
+[tasks.run]
+description = "Build and run the application"
+depends = ["build"]
+run = "{{vars.binary}}"
+
+[tasks.templ]
+description = "Generate Go code from templ templates"
+env = { TEMPL_EXPERIMENT = "rawgo" }
+run = "go tool templ generate -lazy"
+
+[tasks.tidy]
+description = "Tidy modfiles and format .go files"
+run = ["go mod tidy -v", "go fmt ./..."]
+
+# ======================================================================
+# Services & database
+# ======================================================================
+
+[tasks.db-up]
+description = "Start the services (podman compose) and wait until Postgres accepts connections"
+run = [
+  "podman compose up --detach",
+  "until podman compose exec -T postgres pg_isready --quiet -h 127.0.0.1 -U \"$POSTGRES_USER\"; do sleep 1; done",
+]
+
+[tasks.db-down]
+description = "Stop the services"
+run = "podman compose down"
+
+[tasks."db:create"]
+description = "Create the database if it does not exist"
+# Connect to the default database: baker_news may not exist yet
+env = { DATABASE_URI = "{{env.POSTGRES_URI}}/postgres" }
+run = "go run ./cmd/db-utils/db-utils.go create-database-if-absent"
+
+[tasks."db:drop"]
+description = "Drop the database if it exists"
+confirm = "Drop the {{env.POSTGRES_DATABASE_NAME}} database?"
+# A database can't be dropped while connected to it
+env = { DATABASE_URI = "{{env.POSTGRES_URI}}/postgres" }
+run = "go run ./cmd/db-utils/db-utils.go drop-database-if-exists"
+
+[tasks."db:migrate"]
+description = "Run database migrations"
+run = "{{vars.goose}} up"
+
+[tasks."db:schema-dump"]
+description = "Dump the database schema to state/sql/schema.sql (used by sqlc)"
+run = '''
+podman compose exec -T postgres \
+  pg_dump \
+    --schema-only \
+    --host=localhost \
+    --username="$POSTGRES_USER" \
+    --exclude-table=goose_db_version \
+    --no-owner \
+    "$POSTGRES_DATABASE_NAME" \
+  > state/sql/schema.sql
+'''
+
+[tasks."db:tidy"]
+description = "Create and migrate the database, dump the schema and regenerate sqlc code"
+run = [
+  { task = "db:create" },
+  { task = "db:migrate" },
+  { task = "db:schema-dump" },
+  { task = "sqlc" },
+]
+
+[tasks.seed]
+description = "Populate the database with random data"
+run = "go run -tags=assert ./cmd/seed"
+
+[tasks.goose]
+description = "Run goose against the database, e.g. `mise run goose -- status`"
+usage = 'arg "[args]..." var=#true'
+run = "{{vars.goose}} {{usage.args | join(sep=' ')}}"
+
+[tasks.sqlc]
+description = "Generate Go code from SQL with sqlc (skipped when up to date)"
+sources = ["state/sql/sqlc.yml", "state/sql/schema.sql", "state/sql/query.sql"]
+outputs = ["state/db.go", "state/models.go", "state/query.sql.go"]
+run = "go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.27.0 generate --file ./state/sql/sqlc.yml"
+
+# ======================================================================
+# Quality control
+# ======================================================================
+
+[tasks.test]
+description = "Run all tests"
+run = "go test -v -race -buildvcs ./..."
+
+[tasks."test:cover"]
+description = "Run all tests and open the coverage report"
+run = [
+  "go test -v -race -buildvcs -coverprofile=/tmp/coverage.out ./...",
+  "go tool cover -html=/tmp/coverage.out",
+]
+
+[tasks.audit]
+description = "Run quality control checks"
+depends = ["test"]
+run = [
+  "go mod tidy -diff",
+  "go mod verify",
+  "test -z \"$(gofmt -l .)\"",
+  "go vet ./...",
+  "go run honnef.co/go/tools/cmd/staticcheck@latest -checks=all,-ST1000,-U1000 ./...",
+  "go run golang.org/x/vuln/cmd/govulncheck@latest ./...",
+]
+
+# ======================================================================
+# Operations
+# ======================================================================
+
+[tasks.no-dirty]
+hide = true
+run = "test -z \"$(git status --porcelain)\""
+
+[tasks.push]
+description = "Audit, then push changes to the remote Git repository"
+confirm = "Push to the remote repository?"
+depends = ["audit", "no-dirty"]
+run = "git push"
+
+[tasks.deploy]
+description = "Audit, then build a compressed linux/amd64 binary for production"
+confirm = "Build for production?"
+depends = ["audit", "no-dirty"]
+env = { GOOS = "linux", GOARCH = "amd64" }
+run = [
+  "go build -ldflags='-s' -o=/tmp/bin/linux_amd64/baker-news ./cmd/baker-news",
+  "upx -5 /tmp/bin/linux_amd64/baker-news",
+]

@@ -6,23 +6,51 @@ A hacker news clone that I made while learning Go.
 
 ## Acknowledgements
 
-- This projects main motivation is to be an environment to help me learn Go and try new things.
+- This project's main motivation is to be an environment to help me learn Go and try new things.
 - I intentionally didn't bother with things like security in order to speed up development.
-- I tried to follow, the "standard" Go project structure but not too strictly.
+- I tried to follow the "standard" Go project structure but not too strictly.
 - Someone wrote about how they only used one single git command `git add --all && git commit -m "yolo 😎" && git push`, so I decided to try it.
-- I tried making it "portable" | "easy to install". You should only need Go, Make, Docker and Docker Compose to run everything.
-- I've used Jupyther notebooks to help with development in other languages but the kernels for Go are all broken. I've also tried interpreters but they are also not good enough.
+- I tried making it "portable" | "easy to install". You should only need [mise](https://mise.jdx.dev/) and [Podman](https://podman.io/) (with `podman compose`) to run everything; mise installs Go, and `templ`, `sqlc`, `goose` and `air` run through `go tool` / `go run`.
+- I've used Jupyter notebooks to help with development in other languages but the kernels for Go are all broken. I've also tried interpreters but they are also not good enough.
 
-## Running
+## Usage
 
-- `docker-compose up` to run dependencies
-- `make db/tidy` creates, migrates, dumps the schema and generate `sqlc` code
-- `make run/live` runs the application in watch mode
-- *OPTIONAL* `make db/seed` seed the database with fake data
+### Tooling
+
+Go is pinned in [mise.toml](mise.toml), which also sets the database variables (`DATABASE_URI`, `GOOSE_*`).
+You also need [Podman](https://podman.io/) (with `podman compose`). With [mise](https://mise.jdx.dev/) installed:
+
+```sh
+mise trust && mise install # install the pinned Go version
+mise run setup             # download modules, start services, create and migrate the database
+mise run dev               # run the application in watch mode
+```
+
+`mise run setup` doesn't seed the database. Run `mise run seed` to fill it with fake data.
+
+Other tasks (`mise tasks` lists them all):
+
+```sh
+mise run db:tidy         # create, migrate, dump the schema and generate sqlc code
+mise run goose -- status # run any goose command against the database
+mise run audit           # tests, vet, staticcheck and govulncheck
+mise run db-down         # stop the services
+```
+
+### Services
+
+| Service        | URL                                       |
+| -------------- | ----------------------------------------- |
+| Application    | <http://localhost:8080/>                  |
+| Postgres       | `localhost:5432` (`postgres`/`password`)  |
+| pgAdmin        | <http://localhost:50080/>                 |
+| Redis Insight  | <http://localhost:55540/> (Redis address: `redis:6379`) |
+| Dapr Dashboard | <http://localhost:58080/>                 |
+| Zipkin         | <http://localhost:59411/>                 |
 
 ## Project Structure
 
-Read the `Makefile` (`make help`) and the `docker-compose.yml` to understand how the project is put together.
+Read the `mise.toml` (`mise tasks`) and the `docker-compose.yml` to understand how the project is put together.
 
 ```
 .
@@ -35,7 +63,7 @@ Read the `Makefile` (`make help`) and the `docker-compose.yml` to understand how
 ├── commands - Operations that mutate the domain
 ├── docker-compose - Dev environment docker-compose related things
 │   ├── dapr
-│   ├── gonb - Jupyther notebook kernel (not used anymore)
+│   ├── gonb - Jupyter notebook kernel (not used anymore)
 │   ├── pgadmin
 │   ├── postgres
 │   ├── redis
@@ -51,14 +79,6 @@ Read the `Makefile` (`make help`) and the `docker-compose.yml` to understand how
 │       └── migrations
 └── worker - Contains async worker code
 ```
-
-## Docker-Compose
-
-- [pgAdmin](http://localhost:50080)
-- [Redis Insight](http://localhost:55540/)
-  - Redis Address: `redis:6379`
-- [Dapr Dashboard](http://localhost:58080/)
-- [Zipkin](http://localhost:59411)
 
 ## Learning Resources
 
