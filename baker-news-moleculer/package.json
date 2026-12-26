@@ -1,0 +1,25 @@
+{
+  "name": "baker-news-moleculer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "runner": "node node_modules/moleculer/bin/moleculer-runner.mjs --config moleculer.config.ts --mask \"**/*.service.ts\"",
+    "dev": "node --watch node_modules/moleculer/bin/moleculer-runner.mjs --config moleculer.config.ts --mask \"**/*.service.ts\" services",
+    "start": "pnpm run runner services",
+    "repl": "pnpm run runner --repl",
+    "typecheck": "tsc",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@moleculer/channels": "^0.3.1",
+    "moleculer": "^0.15.2",
+    "moleculer-repl": "^0.8.0",
+    "moleculer-web": "^0.11.0",
+    "nats": "^2.29.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2"
+  }
+}

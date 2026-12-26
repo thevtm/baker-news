@@ -1,0 +1,3 @@
+# es5-ext (pulled in by moleculer-repl) only prints a message on install, so skip its script
+allowBuilds:
+  es5-ext: false

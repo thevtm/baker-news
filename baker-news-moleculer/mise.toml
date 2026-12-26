@@ -1,0 +1,34 @@
+[tools]
+# moleculer-repl 0.8.0 crashes on every command in Node 26
+node = "24.24.0"
+pnpm = "12.31.0"
+
+[tasks.setup]
+description = "Install dependencies and start NATS"
+depends = ["nats-up"]
+run = "pnpm install"
+
+[tasks.nats-up]
+description = "Start NATS (podman compose) and wait until it is healthy"
+run = [
+  "podman compose up --detach",
+  "until curl --silent --fail --output /dev/null http://localhost:8222/healthz; do sleep 1; done",
+]
+
+[tasks.nats-down]
+description = "Stop NATS (podman compose)"
+run = "podman compose down"
+
+[tasks.dev]
+description = "Start NATS and run all services in one process, in watch mode"
+depends = ["nats-up"]
+run = "pnpm run dev"
+
+[tasks.repl]
+description = "Open a Moleculer REPL connected to the running services"
+raw = true
+run = "pnpm run repl"
+
+[tasks.check]
+description = "Type check and run the tests"
+run = ["pnpm run typecheck", "pnpm run test"]
