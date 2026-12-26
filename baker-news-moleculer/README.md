@@ -2,8 +2,8 @@
 
 A Hacker News clone built to learn microservices with [Moleculer](https://moleculer.services/).
 
-**Status**: skeleton only. It has an HTTP gateway, one example service, and a database with a `users` table
-that no service uses yet. There is no frontend.
+**Status**: work in progress. You can sign in, list posts and vote on them over HTTP. You can't submit posts or
+comment yet, and there is no frontend.
 
 ## Overview
 
@@ -25,17 +25,19 @@ mise run setup             # install dependencies, start PostgreSQL and NATS, an
 mise run dev               # run all services in one process, in watch mode
 ```
 
-Then try the example service:
+Add sample data, then try it. `cookies.txt` keeps you signed in between the commands:
 
 ```sh
-curl http://localhost:3000/api/ping
-curl http://localhost:3000/api/ping --json '{"message": "hello"}' # the service logs the message
+mise run db:seed
+curl http://localhost:3000/api/posts
+curl --cookie-jar cookies.txt http://localhost:3000/api/sign-in --json '{"username": "alice"}'
+curl --cookie cookies.txt -X PUT http://localhost:3000/api/posts/1/vote --json '{"vote": "up"}'
 ```
 
 Other tasks (`mise tasks` lists them all):
 
 ```sh
-mise run repl          # open a REPL connected to the running services (try `nodes` or `call ping.ping`)
+mise run repl          # open a REPL connected to the running services (try `nodes` or `call posts.list`)
 mise run check         # lint, check formatting, type check and run the tests
 mise run format        # format the code
 mise run services-down # stop PostgreSQL and NATS
@@ -46,8 +48,9 @@ mise run services-down # stop PostgreSQL and NATS
 The services find each other through NATS, so you can run each one in its own terminal:
 
 ```sh
-pnpm run runner services/api.service.ts
-pnpm run runner services/ping.service.ts
+pnpm run runner services/api/api.service.ts
+pnpm run runner services/users/users.service.ts
+pnpm run runner services/posts/posts.service.ts
 ```
 
 ### Services
@@ -61,6 +64,20 @@ pnpm run runner services/ping.service.ts
 Set `PORT`, `NATS_URL` or `DATABASE_URL` to use other addresses.
 
 PostgreSQL uses the same port as in the other Baker News projects, so stop theirs first.
+
+## HTTP API
+
+| Request                    | Body                    | What it does                                             |
+| -------------------------- | ----------------------- | -------------------------------------------------------- |
+| `POST /api/sign-in`        | `{"username": "alice"}` | Signs in, and creates the account if the username is new |
+| `POST /api/sign-out`       |                         | Signs out                                                |
+| `GET /api/posts?page=1`    |                         | Lists 30 posts, highest score first, with your own votes |
+| `PUT /api/posts/<id>/vote` | `{"vote": "up"}`        | Votes `up` or `down`, or removes the vote with `none`    |
+
+Anyone can list posts, but only signed-in users can vote.
+
+There are no passwords, so anyone who knows a username can sign in with it. The session cookie is signed, which stops
+people from changing it to become another user. Set `SESSION_SECRET` to sign it with your own secret.
 
 ## Database
 
@@ -78,10 +95,12 @@ mise run db:migrate  # apply it
 
 `mise run check` starts PostgreSQL and NATS, because the tests use them:
 
-- **Database tests** each create their own migrated database and drop it afterwards, so your data is not touched.
-  See [test/helpers/database.ts](test/helpers/database.ts).
-- **Gateway tests** run several services in one process, with an in-memory replacement for NATS.
+- **Service tests** run one service, with fake versions of the services that it calls.
+- **Gateway tests** send HTTP requests to several services that run in one process, without NATS.
 - **Message tests** use real NATS, because the in-memory replacement does not retry messages or keep failed ones.
+
+Tests that need a database create their own and drop it afterwards, so your data is not touched.
+See [test/helpers/database.ts](test/helpers/database.ts).
 
 ## Events or channels?
 
@@ -93,6 +112,10 @@ mise run db:migrate  # apply it
 
 ## Add a service
 
-1. Create `services/<name>.service.ts` and export the service schema as the default export.
-2. To expose an action over HTTP, give it a `rest` property, such as `rest: "GET /"`.
-   The gateway serves it under `/api/<name>`.
+1. Create `services/<name>/<name>.service.ts` and export the service schema as the default export.
+2. Add its actions, with their input and output types, to [services/actions.ts](services/actions.ts).
+   Call them with the `call` helper from that file, so that TypeScript checks the names and inputs.
+3. To expose an action over HTTP, give it a `rest` property, such as `rest: "GET /"`.
+   The gateway serves it under `/api/<name>`. An action without `rest` can only be called by other services.
+4. If it stores data, define its tables in `services/<name>/schema.ts` and add `DatabaseMixin`
+   from [db/mixin.ts](db/mixin.ts), which provides `this.db`.

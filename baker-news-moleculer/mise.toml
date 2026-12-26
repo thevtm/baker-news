@@ -48,3 +48,8 @@ run = "pnpm run db:generate"
 description = "Apply new migrations to the database"
 depends = ["services-up"]
 run = "pnpm run db:migrate"
+
+[tasks."db:seed"]
+description = "Add sample users, posts and votes to the database"
+depends = ["db:migrate"]
+run = "pnpm run db:seed"
