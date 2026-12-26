@@ -1,0 +1,38 @@
+name: Moleculer
+
+on:
+  pull_request:
+    paths: ["baker-news-moleculer/**", ".github/workflows/moleculer.yml"]
+  push:
+    branches: [master]
+    paths: ["baker-news-moleculer/**", ".github/workflows/moleculer.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: baker-news-moleculer
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installs the Node and pnpm versions pinned in mise.toml
+      - uses: jdx/mise-action@v5
+        with:
+          working_directory: baker-news-moleculer
+
+      - run: docker compose up --detach
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run lint
+      - run: pnpm run format:check
+      - run: pnpm run typecheck
+      - name: Wait for PostgreSQL and NATS
+        run: |
+          until docker compose exec -T postgres pg_isready --quiet -h 127.0.0.1 -U postgres; do sleep 1; done
+          until curl --silent --fail --output /dev/null http://localhost:8222/healthz; do sleep 1; done
+      - run: pnpm run test

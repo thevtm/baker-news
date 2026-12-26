@@ -4,24 +4,26 @@ node = "24.24.0"
 pnpm = "12.31.0"
 
 [tasks.setup]
-description = "Install dependencies and start NATS"
-depends = ["nats-up"]
-run = "pnpm install"
+description = "Install dependencies, start PostgreSQL and NATS, and migrate the database"
+depends = ["services-up"]
+run = ["pnpm install", "pnpm run db:migrate"]
 
-[tasks.nats-up]
-description = "Start NATS (podman compose) and wait until it is healthy"
+[tasks.services-up]
+description = "Start PostgreSQL and NATS (podman compose) and wait until they are ready"
 run = [
   "podman compose up --detach",
   "until curl --silent --fail --output /dev/null http://localhost:8222/healthz; do sleep 1; done",
+  # TCP check: on first start the image runs its setup on a socket-only server first
+  "until podman compose exec -T postgres pg_isready --quiet -h 127.0.0.1 -U postgres; do sleep 1; done",
 ]
 
-[tasks.nats-down]
-description = "Stop NATS (podman compose)"
+[tasks.services-down]
+description = "Stop PostgreSQL and NATS (podman compose)"
 run = "podman compose down"
 
 [tasks.dev]
-description = "Start NATS and run all services in one process, in watch mode"
-depends = ["nats-up"]
+description = "Start PostgreSQL and NATS, and run all services in one process, in watch mode"
+depends = ["services-up"]
 run = "pnpm run dev"
 
 [tasks.repl]
@@ -30,5 +32,19 @@ raw = true
 run = "pnpm run repl"
 
 [tasks.check]
-description = "Type check and run the tests"
-run = ["pnpm run typecheck", "pnpm run test"]
+description = "Lint, check formatting, type check and run the tests"
+depends = ["services-up"]
+run = ["pnpm run lint", "pnpm run format:check", "pnpm run typecheck", "pnpm run test"]
+
+[tasks.format]
+description = "Format the code"
+run = "pnpm run format"
+
+[tasks."db:generate"]
+description = "Create a migration from changes to the schema.ts files"
+run = "pnpm run db:generate"
+
+[tasks."db:migrate"]
+description = "Apply new migrations to the database"
+depends = ["services-up"]
+run = "pnpm run db:migrate"
