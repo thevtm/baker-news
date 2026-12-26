@@ -52,7 +52,7 @@ A Hacker News clone built while learning Ruby on Rails.
 
 ### [baker-news-moleculer](./baker-news-moleculer) *(work in progress)*
 
-A Hacker News clone built to learn microservices with Moleculer. Only the project skeleton exists so far.
+A Hacker News clone built to learn microservices with Moleculer. So far you can sign in, list posts and vote.
 
 | Layer    | Technology                                                                     |
 | -------- | ------------------------------------------------------------------------------ |
