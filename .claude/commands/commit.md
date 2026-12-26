@@ -15,6 +15,7 @@ description: Commit staged changes
    - If all staged files are under `baker-news-ts/` → prefix with `ts:`
    - If all staged files are under `baker-news-go/` → prefix with `go:`
    - If all staged files are under `baker-news-rb/` → prefix with `rb:`
+   - If all staged files are under `baker-news-moleculer/` → prefix with `moleculer:`
    - If staged files span multiple projects → prefix like so `ts/go:`
 3. Write a concise commit message based on the staged changes. Focus on the "why" over the "what". Use the recent commits for style reference.
 4. Commit using:

@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    // Node runs the .ts files directly by stripping the types, so tsc only type checks
+    "noEmit": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+
+    "target": "esnext",
+    "module": "nodenext",
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true
+  },
+  "include": ["moleculer.config.ts", "services", "test"]
+}

@@ -47,3 +47,17 @@ A Hacker News clone built while learning Ruby on Rails.
 | Backend  | [Rails 8](https://rubyonrails.org/), Puma                                      |
 | Database | MySQL                                                                          |
 | Queue    | [Solid Queue](https://github.com/rails/solid_queue)                            |
+
+---
+
+### [baker-news-moleculer](./baker-news-moleculer) *(work in progress)*
+
+A Hacker News clone built to learn microservices with Moleculer. Only the project skeleton exists so far.
+
+| Layer    | Technology                                                                     |
+| -------- | ------------------------------------------------------------------------------ |
+| Language | TypeScript                                                                     |
+| Frontend | Not chosen yet                                                                 |
+| Backend  | [Moleculer](https://moleculer.services/), Node.js                              |
+| Database | Not chosen yet                                                                 |
+| Queue    | [NATS JetStream](https://docs.nats.io/nats-concepts/jetstream)                 |
