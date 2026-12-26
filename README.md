@@ -59,5 +59,5 @@ A Hacker News clone built to learn microservices with Moleculer. Only the projec
 | Language | TypeScript                                                                     |
 | Frontend | Not chosen yet                                                                 |
 | Backend  | [Moleculer](https://moleculer.services/), Node.js                              |
-| Database | Not chosen yet                                                                 |
+| Database | PostgreSQL                                                                     |
 | Queue    | [NATS JetStream](https://docs.nats.io/nats-concepts/jetstream)                 |

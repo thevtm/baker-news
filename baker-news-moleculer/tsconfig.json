@@ -13,5 +13,5 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true
   },
-  "include": ["moleculer.config.ts", "services", "test"]
+  "include": ["*.config.ts", "db", "services", "test"]
 }

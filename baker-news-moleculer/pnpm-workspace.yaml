@@ -1,3 +1,5 @@
-# es5-ext (pulled in by moleculer-repl) only prints a message on install, so skip its script
+# es5-ext (pulled in by moleculer-repl) only prints a message on install, and esbuild (pulled in by drizzle-kit)
+# works without its script, so skip both
 allowBuilds:
   es5-ext: false
+  esbuild: false

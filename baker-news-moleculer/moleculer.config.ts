@@ -1,7 +1,7 @@
 import { Middleware as ChannelsMiddleware } from "@moleculer/channels";
 import type { BrokerOptions } from "moleculer";
 
-const natsUrl = process.env.NATS_URL ?? "nats://localhost:4222";
+export const natsUrl = process.env.NATS_URL ?? "nats://localhost:4222";
 
 const config: BrokerOptions = {
   namespace: "baker-news",
@@ -9,10 +9,18 @@ const config: BrokerOptions = {
   // Calls and events between nodes. Not stored: a service that is down misses them.
   transporter: { type: "NATS", options: { url: natsUrl } },
 
-  // Channels: messages stored in NATS JetStream and retried until a service handles them.
+  // Channels: messages stored in NATS JetStream until a service handles them. A message whose handler
+  // fails 3 times moves to the FAILED_MESSAGES channel. Without that, it would be deleted.
   middlewares: [
     ChannelsMiddleware({
-      adapter: { type: "NATS", options: { nats: { url: natsUrl } } },
+      adapter: {
+        type: "NATS",
+        options: {
+          nats: { url: natsUrl },
+          maxRetries: 3, // counts every attempt, including the first
+          deadLettering: { enabled: true, queueName: "FAILED_MESSAGES" },
+        },
+      },
     }),
   ],
 };
