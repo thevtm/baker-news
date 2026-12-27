@@ -15,6 +15,8 @@ jobs:
     name: Moleculer checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      CONTAINER_ENGINE: docker # GitHub's computers have Podman too
     defaults:
       run:
         working-directory: baker-news-moleculer
@@ -27,23 +29,15 @@ jobs:
         with:
           working_directory: baker-news-moleculer
 
-      - run: docker compose up --detach
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
-      - run: pnpm run lint
-      - run: pnpm run format:check
-      - run: pnpm run typecheck
-      - name: Wait for PostgreSQL and NATS
-        run: |
-          until docker compose exec -T postgres pg_isready --quiet -h 127.0.0.1 -U postgres; do sleep 1; done
-          until curl --silent --fail --output /dev/null http://localhost:8222/healthz; do sleep 1; done
-      - run: pnpm run test
-
-      - name: Start the browser for the visual tests
-        run: |
-          docker compose --profile visual up --detach browser
-          until curl --silent --fail --output /dev/null http://localhost:3001; do sleep 1; done
-      - run: pnpm run test:visual
+      # The same tasks as on your own computer, one per step so that a failure is easy to find
+      - run: mise run services-up
+      - run: mise run install --with-deps
+      - run: mise run lint
+      - run: mise run format:check
+      - run: mise run typecheck
+      - run: mise run test
+      - run: mise run browser-up
+      - run: mise run test:visual
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

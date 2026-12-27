@@ -17,7 +17,7 @@ A Hacker News clone built to learn microservices with [Moleculer](https://molecu
 ## Usage
 
 Tool versions (Node, pnpm) are pinned in [mise.toml](mise.toml). You also need [Podman](https://podman.io/)
-(with `podman compose`). With [mise](https://mise.jdx.dev/) installed:
+or [Docker](https://www.docker.com/), with its `compose` command. With [mise](https://mise.jdx.dev/) installed:
 
 ```sh
 mise trust && mise install # install the pinned tool versions
@@ -27,6 +27,9 @@ mise run dev               # run the services and the web app, in watch mode
 ```
 
 Then open <http://localhost:3000> and sign in with any username, such as `alice`.
+
+The tasks use Podman if it is installed, and Docker otherwise. If you have both and want Docker, set
+`CONTAINER_ENGINE=docker`.
 
 Other tasks (`mise tasks` lists them all):
 
@@ -127,6 +130,8 @@ mise run db:migrate  # apply it
 
 ## Tests
 
+GitHub runs the same mise tasks for each pull request, in [moleculer.yml](../.github/workflows/moleculer.yml).
+
 `mise run check` starts PostgreSQL and NATS, because the tests use them:
 
 - **Service tests** run one service, with fake versions of the services that it calls.
@@ -142,7 +147,7 @@ See [test/helpers/database.ts](test/helpers/database.ts).
 ### Visual tests
 
 `mise run test:visual` takes screenshots of the main page and compares them with the reference images in
-[test/visual/screenshots](test/visual/screenshots). GitHub runs these tests for each pull request too.
+[test/visual/screenshots](test/visual/screenshots).
 
 If a test fails, run `pnpm exec playwright show-report` to see what changed. On GitHub, the same report is in the
 `visual-test-report` artifact of the run. If the change is intended, replace the reference images and commit them:
