@@ -20,7 +20,7 @@ export type Post = PostScore & {
   /** Includes replies. A new comment counts once its message reaches the posts service, or when a regular check finds it. */
   commentCount: number;
 };
-export type PostPage = {
+type PostPage = {
   posts: Post[];
   page: number;
   hasMore: boolean;

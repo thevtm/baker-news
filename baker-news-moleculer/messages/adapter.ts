@@ -4,7 +4,7 @@ import type { JsMsg } from "nats";
 export const FAILED_MESSAGES = "FAILED_MESSAGES";
 
 /** Milliseconds to wait before each retry. The first attempt has no wait, so there is one attempt more than waits. */
-export const RETRY_DELAYS = [1_000, 5_000, 15_000, 30_000, 60_000, 120_000];
+const RETRY_DELAYS = [1_000, 5_000, 15_000, 30_000, 60_000, 120_000];
 
 // How long to wait if a message can't be moved to FAILED_MESSAGES
 const MOVE_RETRY_DELAY = 30_000;

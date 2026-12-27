@@ -39,8 +39,8 @@ raw = true
 run = "pnpm run repl"
 
 [tasks.check]
-description = "Lint, check formatting, type check and run the tests"
-run = [{ task = "lint" }, { task = "format:check" }, { task = "typecheck" }, { task = "test" }]
+description = "Lint, check formatting, type check, look for dead code and run the tests"
+run = [{ task = "lint" }, { task = "format:check" }, { task = "typecheck" }, { task = "dead-code" }, { task = "test" }]
 
 [tasks.lint]
 description = "Lint the code"
@@ -53,6 +53,10 @@ run = "pnpm run format:check"
 [tasks.typecheck]
 description = "Type check the code"
 run = "pnpm run typecheck"
+
+[tasks.dead-code]
+description = "Look for unused files, exports and dependencies"
+run = "pnpm run dead-code"
 
 [tasks.test]
 description = "Run the tests, except the visual ones"
