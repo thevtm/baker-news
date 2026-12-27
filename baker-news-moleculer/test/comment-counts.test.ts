@@ -122,23 +122,18 @@ test("waits for a message that is being handled, without a deadlock", { timeout:
   assert.deepEqual(await counts(), [1]);
 });
 
-test("counts stay right while comments arrive and checks run", { timeout: 30_000 }, async () => {
+test("counts are right after messages and a check at the same time", { timeout: 30_000 }, async () => {
   const postId = await addPost(database.db);
-  let done = false;
-  const checks = (async () => {
-    while (!done) await check();
-  })();
-  const arrive = async () => {
-    for (let i = 0; i < 50; i++) {
-      const [id] = await addComments(postId, 1);
+  // One check for each round, so that no later check can repair a mistake before the count is compared
+  for (let round = 1; round <= 100; round++) {
+    const ids = await addComments(postId, 3);
+    const receiveLater = async (id: number) => {
       await setTimeout(Math.random() * 10);
-      await receiveMessage(id!, postId);
-    }
-  };
-  await Promise.all([arrive(), arrive(), arrive()]);
-  done = true;
-  await checks;
-  assert.deepEqual(await counts(), [150]);
+      await receiveMessage(id, postId);
+    };
+    await Promise.all([check(), ...ids.map(receiveLater)]);
+    assert.deepEqual(await counts(), [3 * round]);
+  }
 });
 
 test("checks 500 posts at a time, and starts again after the last one", async () => {
@@ -181,14 +176,33 @@ test("only one check runs at a time", async () => {
   assert.equal((await check()).corrected, 0);
 });
 
-test("goes on with the other posts if one can't be corrected", async () => {
-  for (let i = 0; i < 2; i++) await addComments(await addPost(database.db), 1);
+test("stops at a post that can't be corrected, and goes on after it in the next check", async () => {
+  for (let i = 0; i < 3; i++) await addComments(await addPost(database.db), 1);
   beforeListIds = () => {
     beforeListIds = async () => {};
     return Promise.reject(new Error("Failed on purpose"));
   };
-  assert.deepEqual(await check(), { checked: 2, corrected: 1 });
-  assert.deepEqual(await counts(), [0, 1]);
+  assert.deepEqual(await check(), { checked: 1, corrected: 0 });
+  assert.deepEqual(await check(), { checked: 2, corrected: 2 });
+  assert.deepEqual(await counts(), [0, 1, 1]);
+  assert.deepEqual(await check(), { checked: 3, corrected: 1 });
+});
+
+test("the service can stop during a check while all connections are busy", { timeout: 10_000 }, async () => {
+  for (let i = 0; i < 3; i++) await addComments(await addPost(database.db), 1);
+  const other = await startBroker(database.url, PostsService, CommentsServiceWithHook);
+  const { db } = other.getLocalService("posts") as unknown as { db: typeof database.db };
+  const queries: Promise<unknown>[] = [];
+  beforeListIds = async () => {
+    beforeListIds = async () => {};
+    for (let i = 0; i < 30; i++) queries.push(db.$client.query("select pg_sleep(0.1)"));
+  };
+  const checking = check(other);
+  // The first correction now waits for a connection, behind the queries
+  while (db.$client.waitingCount < 22) await setTimeout(5);
+  await other.stop();
+  assert.deepEqual(await checking, { checked: 1, corrected: 1 });
+  await Promise.all(queries);
 });
 
 test(

@@ -217,7 +217,7 @@ number is normally up to date after about a second.
 
 A count can become wrong, for example when a message fails too often. So the `posts` service checks up to 500 posts every
 5 minutes, and logs each correction. It saves how far it has come, and starts again from the first post after the last
-one. With 10,000 posts, each one is checked about every 1 hour and 40 minutes. To check the next 500 posts now, run
+one. With 10,000 posts and one `posts` process, each post is checked about every 1 hour and 40 minutes. To check the next 500 posts now, run
 `call posts.correctCommentCounts` in the REPL.
 
 1. The service asks `comments` how many comments each of these posts has.

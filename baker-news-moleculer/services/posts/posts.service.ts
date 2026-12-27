@@ -61,7 +61,11 @@ async function getLatestId(db: Database) {
 }
 
 type PostsSettings = DatabaseSettings & { countCheckInterval: number };
-type PostsVars = DatabaseVars & { countChecksStop: AbortController; countChecksDone: Promise<void> };
+type PostsVars = DatabaseVars & {
+  countChecksStop: AbortController;
+  /** The loop of regular checks, and the checks that were started by hand and still run. */
+  countChecks: Set<Promise<unknown>>;
+};
 
 /** Posts and the votes on them. */
 const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
@@ -187,7 +191,9 @@ const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
      * service also does this by itself every 5 minutes. Fails if a check is already running
      */
     async correctCommentCounts(): ActionResult<"posts.correctCommentCounts"> {
-      const result = await correctCommentCounts(this.db, this.broker);
+      const check = correctCommentCounts(this.db, this.broker, this.countChecksStop.signal);
+      this.countChecks.add(check);
+      const result = await check.finally(() => this.countChecks.delete(check));
       if (!result) throw new Errors.MoleculerClientError("A check is already running", 409, "CHECK_RUNNING");
       return result;
     },
@@ -253,13 +259,14 @@ const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
         }
       }
     };
-    this.countChecksDone = checkCounts();
+    this.countChecks = new Set([checkCounts()]);
   },
 
   async stopped() {
     // Not set if the service failed to start
     this.countChecksStop?.abort();
-    await this.countChecksDone;
+    // A check needs a second connection while it holds one. If the pool closed first, both could wait forever.
+    await Promise.allSettled(this.countChecks ?? []);
   },
 };
 

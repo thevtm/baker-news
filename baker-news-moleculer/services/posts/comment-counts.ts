@@ -68,12 +68,15 @@ async function checkNextPosts(db: Database, broker: ServiceBroker, signal?: Abor
     .orderBy(asc(posts.id))
     .limit(POSTS_PER_CHECK);
 
+  let checked = 0;
   let corrected = 0;
+  let failed = false;
   if (batch.length > 0) {
     const counts = await call(broker, "comments.getCounts", { postIds: batch.map(({ id }) => id) });
     const countsById = new Map(counts.map(({ postId, count }) => [postId, count]));
     for (const { id, count } of batch) {
-      if (signal?.aborted) return { checked: 0, corrected }; // the next check does these posts again
+      if (failed || signal?.aborted) break;
+      checked++;
       if (count === (countsById.get(id) ?? 0)) continue;
       try {
         const change = await correctCommentCount(db, broker, id);
@@ -81,18 +84,22 @@ async function checkNextPosts(db: Database, broker: ServiceBroker, signal?: Abor
         corrected++;
         broker.logger.info(`Corrected the comment count of post ${id} from ${change.from} to ${change.to}`);
       } catch (error) {
-        // Go on, or one post that always fails would keep all later posts from being checked
+        // The comments service may be down, so don't try the other posts now. The next check starts after this post, or
+        // one post that always fails would keep all later posts from being checked.
         broker.logger.warn(`Could not correct the comment count of post ${id}:`, (error as Error).message);
+        failed = true;
       }
     }
   }
 
-  const lastPostId = batch.length < POSTS_PER_CHECK ? 0 : batch.at(-1)!.id;
+  if (checked === 0 && batch.length > 0) return { checked, corrected }; // stopped before the first post
+  const isLastPost = checked === batch.length && batch.length < POSTS_PER_CHECK;
+  const lastPostId = isLastPost ? 0 : batch[checked - 1]!.id;
   await db
     .insert(commentCountProgress)
     .values({ lastPostId })
     .onConflictDoUpdate({ target: commentCountProgress.id, set: { lastPostId } });
-  return { checked: batch.length, corrected };
+  return { checked, corrected };
 }
 
 /**
