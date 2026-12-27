@@ -1,0 +1,48 @@
+# Testing
+
+Part of the documentation of [Baker News (Moleculer)](../README.md).
+
+## Tests
+
+GitHub runs the same mise tasks for each pull request, in [moleculer.yml](../../.github/workflows/moleculer.yml).
+
+A test of one service or file is next to the code it tests, such as `services/posts/posts.test.ts`. The `test` folder has
+the tests that cover several parts of the app, the migration test, and the helpers that all tests share. The test command
+finds every file that ends in `.test.ts`, in any folder.
+
+`mise run check` starts PostgreSQL and NATS, because the tests use them:
+
+- **Service tests** run one service, without NATS.
+- **Web tests** use the built web app in a real browser, with [Playwright](https://playwright.dev/), real services and
+  real NATS.
+- **Start test** runs `pnpm run start`, and checks that the page works and doesn't wait forever for a stuck database.
+- **Migration test** fails if you change a `schema.ts` file without creating a migration.
+- **Message tests** use real NATS, because the in-memory replacement does not retry messages or keep failed ones.
+
+Tests that need a database create their own and drop it afterwards, so your data is not touched.
+See [test/helpers/database.ts](../test/helpers/database.ts).
+
+### Visual tests
+
+`mise run test:visual` takes screenshots of the main page, also after live updates, of the submit page and of the page of a post. It compares them with the reference
+images in [test/visual/screenshots](../test/visual/screenshots).
+
+If a test fails, run `pnpm exec playwright show-report` to see what changed. On GitHub, the same report is in the
+`visual-test-report` artifact of the run. If the change is intended, replace the reference images and commit them:
+
+```sh
+mise run test:visual --update-snapshots
+```
+
+The browser runs in a container (`browser` in [compose.yml](../compose.yml)), because fonts differ between computers. The
+first run downloads it, which is about 1 GB. When you update `@playwright/test`, update both versions in `compose.yml`
+as well.
+
+## Dead code
+
+`mise run dead-code` looks for unused files, exports and dependencies with [Knip](https://knip.dev/). `mise run check` and
+GitHub run it too. If it reports something that is used in a way Knip can't see, add it to [knip.jsonc](../knip.jsonc) with
+the reason. The check also fails if an ignored dependency or command there no longer needs to be ignored.
+
+Knip doesn't report everything. It misses actions that nobody calls, code that only tests use, and unused exports in the
+`schema.ts` files, the config files and the scripts that `package.json` runs, such as `db/seed.ts`.
