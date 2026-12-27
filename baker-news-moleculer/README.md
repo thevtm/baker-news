@@ -183,11 +183,11 @@ as well.
 ### Failed messages
 
 If a service can't handle a message, for example because the database is down, it tries again after 1, 5, 15, 30, 60 and
-120 seconds. That is about 4 minutes in total. The waits are in [messages/adapter.ts](messages/adapter.ts) and apply to
+120 seconds. That is about 4 minutes in total, or longer if the database is so slow that attempts time out. The waits are in [messages/adapter.ts](messages/adapter.ts) and apply to
 every channel.
 
 A service handles the messages of a channel in order, one at a time. While one waits for its next attempt, the later ones
-in that channel wait too. So a message that can never be handled holds up its channel for about 4 minutes.
+in that channel wait too. So a message that can never be handled holds up its channel for that long.
 
 After the last attempt, the message moves to the `FAILED_MESSAGES` channel, a dead-letter queue. It stays there until you
 replay it. Fix the cause first, then send the messages to their original channels again:

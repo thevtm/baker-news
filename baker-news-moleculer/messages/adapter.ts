@@ -9,6 +9,11 @@ export const RETRY_DELAYS = [1_000, 5_000, 15_000, 30_000, 60_000, 120_000];
 // How long to wait if a message can't be moved to FAILED_MESSAGES
 const MOVE_RETRY_DELAY = 30_000;
 
+// How often to tell NATS that a handler is still running
+const WORKING_INTERVAL = 10_000;
+
+const MAX_REASON_LENGTH = 1_000;
+
 type MessageHandler = (error: Error | null, message: JsMsg | null) => Promise<void>;
 
 /** The parts of the adapter that its types leave out. */
@@ -20,10 +25,12 @@ const { Adapters } = channels as unknown as {
   Adapters: { NATS: new (options: NatsDefaultOptions) => NatsAdapterInternals };
 };
 
-/** Returns the message of the error that started it all. Drizzle, for example, wraps "connection refused" in its own. */
-function getReason(error: Error) {
+/** Returns the reason that started it all. Drizzle, for example, wraps "connection refused" in its own error. */
+function getReason(error: unknown) {
   let cause = error;
-  while (cause.cause instanceof Error) cause = cause.cause;
+  // The limit is for errors that are, by mistake, their own cause
+  for (let i = 0; i < 10 && cause instanceof Error && cause.cause instanceof Error; i++) cause = cause.cause;
+  if (!(cause instanceof Error)) return String(cause);
   // Node leaves the message empty if it tried several addresses, but sets the code
   return cause.message || (cause as NodeJS.ErrnoException).code || cause.name;
 }
@@ -31,6 +38,7 @@ function getReason(error: Error) {
 /**
  * The NATS adapter of @moleculer/channels, changed so that it does not lose messages:
  * - It waits longer and longer between retries. The original retries at once, so a short outage uses up all attempts.
+ * - It never handles a message again while an earlier attempt is still running, for example with a slow database.
  * - A message that can't be moved to FAILED_MESSAGES stays in its channel. The original drops it.
  */
 export class PatientNatsAdapter extends Adapters.NATS {
@@ -44,33 +52,35 @@ export class PatientNatsAdapter extends Adapters.NATS {
     });
     this.retryDelays = retryDelays;
 
-    const toHeaders = this.transformErrorToHeaders;
-    this.transformErrorToHeaders = (error) => {
-      const headers = toHeaders(error);
-      return error instanceof Error ? { ...headers, "x-error-message": getReason(error) } : headers;
-    };
+    // The original also adds the stack and data of the error. Some data can't be converted, and large headers can make
+    // the message too big for NATS. NATS also refuses line breaks, which many database errors have.
+    this.transformErrorToHeaders = (error) => ({
+      "x-error-message": getReason(error)
+        .replace(/[\r\n]+/g, " ")
+        .slice(0, MAX_REASON_LENGTH),
+    });
   }
 
   override createConsumerHandler(channel: Channel): MessageHandler {
     const handle = super.createConsumerHandler(channel);
-    return (error, message) => {
+    return async (error, message) => {
       if (message) {
         const reject = message.nak.bind(message);
         // The original calls this without a delay
         message.nak = (delay = this.retryDelays[message.info.deliveryCount - 1]) => reject(delay);
       }
-      return handle(error, message);
+      // Without this, NATS sends the message again after 30 seconds, while the first attempt is still running
+      const keepWaiting = setInterval(() => message?.working(), WORKING_INTERVAL);
+      try {
+        await handle(error, message);
+      } finally {
+        clearInterval(keepWaiting);
+      }
     };
   }
 
   override async moveToDeadLetter(channel: Channel, message: JsMsg, errorHeaders: Record<string, string> | null) {
-    const headers: Record<string, string> = {
-      "x-original-channel": channel.name!,
-      "x-original-group": channel.group!,
-    };
-    // NATS refuses headers with line breaks, which many database errors have
-    for (const [name, value] of Object.entries(errorHeaders ?? {})) headers[name] = value.replace(/[\r\n]+/g, " ");
-
+    const headers = { "x-original-channel": channel.name!, "x-original-group": channel.group!, ...errorHeaders };
     try {
       await this.publish(channel.deadLettering!.queueName!, message.data, { raw: true, headers });
       this.metricsIncrement("moleculer.channels.messages.deadLettering.total", channel);

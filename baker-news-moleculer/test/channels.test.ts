@@ -74,7 +74,10 @@ test("each retry waits longer, and later messages wait for it", { timeout: 10_00
 test("a message that keeps failing can be listed and replayed", { timeout: 10_000 }, async () => {
   handle = () => {
     // As Drizzle reports a database that is down. NATS refuses the line break, which lost the message before
-    throw new Error("Failed query: select 1\nparams: ", { cause: new Error("Connection\nrefused") });
+    const data: { self?: unknown } = {};
+    data.self = data; // can't be converted to JSON
+    const cause = new Error("Connection\nrefused");
+    throw Object.assign(new Error("Failed query: select 1\nparams: ", { cause }), { data });
   };
   await broker.sendToChannel("test.sent", { id: 3 });
   await until(async () => (await listFailed()).length === 1);

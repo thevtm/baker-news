@@ -13,6 +13,8 @@ export const createChannels = (retryDelays?: number[]) => {
   const options = {
     nats: {
       url: natsUrl,
+      // By default, a service stops trying after about 20 seconds without NATS, and gets no messages until it restarts
+      connectionOptions: { maxReconnectAttempts: -1 },
       // A service that listens for the first time also receives the messages that are already stored
       consumerOptions: { config: { deliver_policy: "all" } },
     },
