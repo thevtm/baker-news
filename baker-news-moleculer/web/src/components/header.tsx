@@ -15,7 +15,7 @@ export function Header(props: { user: User | null }) {
   return (
     <header class="container mx-auto bg-orange-800 text-gray-200">
       <nav class="flex py-1">
-        <div class="grow">
+        <div class="shrink-0 grow">
           <Link to="/" class="mx-1 font-bold">
             🥖 Baker News
           </Link>
@@ -29,8 +29,10 @@ export function Header(props: { user: User | null }) {
           }
         >
           {(user) => (
-            <div class="mr-2 flex gap-1">
-              <span>{user().username}</span>
+            <div class="mr-2 flex min-w-0 gap-1 whitespace-nowrap">
+              <Link to="/submit">Submit</Link>
+              <span aria-hidden="true">|</span>
+              <span class="truncate">{user().username}</span>
               <span aria-hidden="true">|</span>
               <button type="button" onClick={handleSignOut}>
                 Sign Out
