@@ -256,10 +256,9 @@ test("someone who leaves the submit page while the post is being saved stays whe
   await submitPost("Warm bread", "https://example.com/bread");
   await page.getByRole("link", { name: "Baker News" }).click();
   await page.getByText("No posts here.").waitFor();
-  const saved = page.waitForResponse((response) => response.request().method() === "POST");
   savePost();
-  await (await saved).finished();
-  await page.waitForTimeout(200); // time for the page to handle the response
+  await post("Warm bread").waitFor(); // the list loads again by itself
+  await page.waitForTimeout(200); // time to go to another page, which must not happen
   assert.equal(page.url(), `${app.url}/`);
 });
 
