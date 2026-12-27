@@ -117,7 +117,7 @@ If the web server itself misses an event, the page shows the old score until the
 connection.
 
 New posts use the same stream. The `posts` service broadcasts `posts.created`, and the first page of the list shows a
-"Show new posts" button. A click loads the posts created since the list was loaded, at most the 30 newest, and shows them
+"Show new posts" button. A click loads the posts created since the list was loaded and shows them, at most the 30 newest,
 in a "New posts" section above the list. They need their own section because the list puts the highest score first: a new
 post starts at 0, so in the list it could be on a later page. After a reload, each post is in its normal place.
 

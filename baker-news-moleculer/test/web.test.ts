@@ -206,6 +206,33 @@ test("shows a notice for new posts, and loads them above the list after a click"
   assert.equal(await notice().count(), 0);
 });
 
+test("loading more new posts keeps a vote that is being saved", async () => {
+  await signIn("alice");
+  await page.getByText("alice", { exact: true }).waitFor();
+  await createPost("Fresh bread");
+  await notice().press("Enter");
+  await post("Fresh bread").waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent.trim()), "New posts");
+
+  // Holds back the vote until the second new post is there
+  let sendVote = () => {};
+  const held = new Promise<void>((resolve) => (sendVote = resolve));
+  await page.route(
+    (url) => url.pathname.startsWith("/_serverFn"),
+    async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    },
+  );
+  await voteUp("Fresh bread").click();
+  await createPost("Warm bread");
+  await notice().click();
+  await post("Warm bread").waitFor();
+  sendVote();
+  await post("Fresh bread").getByText("1 points").waitFor();
+  await post("Fresh bread").getByRole("button", { name: "Vote up", pressed: true }).waitFor();
+});
+
 test("shows the notice when the list is empty", async () => {
   await openLivePage();
   await page.getByText("No posts here.").waitFor();
@@ -234,9 +261,11 @@ test("shows no notice on the next pages", async () => {
   await openLivePage("/?page=2");
   const id = await createPost("Fresh bread");
   const [last] = await app.db.select().from(posts).where(eq(posts.title, "Post 1."));
+  // The first score can be part of the state that a connection starts with. The second one arrives after the new post.
   await voteAs(1, last!.id, "up");
-  // The score was sent after the new post, so the page has received both
   await post("Post 1.").getByText("2 points").waitFor();
+  await voteAs(2, last!.id, "up");
+  await post("Post 1.").getByText("3 points").waitFor();
   assert.ok(id > last!.id);
   assert.equal(await notice().count(), 0);
 });

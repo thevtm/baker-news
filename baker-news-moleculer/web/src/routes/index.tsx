@@ -1,5 +1,5 @@
 import { createFileRoute, getRouteApi, Link } from "@tanstack/solid-router";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, flush, For, Show } from "solid-js";
 
 import type { Post } from "../../../services/actions.ts";
 import { createLiveUpdates } from "../components/live-updates.ts";
@@ -19,38 +19,44 @@ export const Route = createFileRoute("/")({
   component: PostsPage,
 });
 
+/** The posts service returns live scores for this many posts above the list. */
+const MAX_NEW_POSTS = 30;
+
 function PostsPage() {
   const data = Route.useLoaderData();
   const rootData = root.useLoaderData();
 
   // Posts created since the list was loaded. They go above the list, because they start with 0 points: in the list,
   // they could be on a later page. Loading the list again empties this, and each post is then in its normal place.
-  const [loadedPosts, setLoadedPosts] = createSignal<Post[]>(() => (data(), []));
-  const newPosts = createMemo(() => {
-    const listed = new Set(data().posts.map((post) => post.id));
-    return loadedPosts().filter((post) => !listed.has(post.id));
-  });
+  const [newPosts, setNewPosts] = createSignal<Post[]>(() => (data(), []));
+  const newestShownId = () => newPosts()[0]?.id ?? data().latestId;
   const [loading, setLoading] = createSignal(false);
   const allPosts = createMemo(() => [...newPosts(), ...data().posts]);
   const live = createLiveUpdates(allPosts);
-  const hasUnseenPosts = () => data().page === 1 && live.latestId() > (loadedPosts()[0]?.id ?? data().latestId);
+  const hasUnseenPosts = () => data().page === 1 && live.latestId() > newestShownId();
+  let heading: HTMLHeadingElement | undefined;
 
   async function showNewPosts() {
     const list = data();
     setLoading(true);
     try {
-      const posts = await listNewPosts({ data: { afterId: list.latestId } });
+      const posts = await listNewPosts({ data: { afterId: newestShownId() } });
       if (data() !== list) return; // the list was loaded again in the meantime
-      setLoadedPosts(posts);
+      // Keeps the posts that are already there, because the page may be waiting for the result of a vote on one
+      setNewPosts((shown) => [...posts, ...shown].slice(0, MAX_NEW_POSTS));
+      flush();
+      // The button that had the focus is gone. This also makes screen readers announce the new posts.
+      heading?.focus();
       window.scrollTo({ top: 0 });
     } finally {
       setLoading(false);
     }
   }
 
-  const items = (posts: Post[]) => (
+  // Takes a function, so that a change adds or removes single posts instead of drawing the whole list again
+  const items = (posts: () => Post[]) => (
     <ol>
-      <For each={posts}>
+      <For each={posts()}>
         {(post) => <PostItem post={post} liveScore={live.scores[post.id]} signedIn={rootData().user !== null} />}
       </For>
     </ol>
@@ -73,13 +79,18 @@ function PostsPage() {
       </div>
       <Show when={newPosts().length > 0}>
         <section aria-labelledby="new-posts" class="mb-2 border-b border-orange-200 pb-1">
-          <h2 id="new-posts" class="mx-9 text-sm font-bold text-orange-800">
+          <h2
+            id="new-posts"
+            ref={(element) => (heading = element)}
+            tabindex="-1"
+            class="mx-9 text-sm font-bold text-orange-800"
+          >
             New posts
           </h2>
-          {items(newPosts())}
+          {items(newPosts)}
         </section>
       </Show>
-      {items(data().posts)}
+      {items(() => data().posts)}
       <Show when={allPosts().length === 0}>
         <p class="p-16 text-center">No posts here.</p>
       </Show>

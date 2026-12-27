@@ -84,11 +84,13 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
           .limit(PAGE_SIZE + 1) // one more, to know if there is a next page
           .offset((page - 1) * PAGE_SIZE);
 
+        const listed = rows.slice(0, PAGE_SIZE).map(toPost);
         return {
-          posts: rows.slice(0, PAGE_SIZE).map(toPost),
+          posts: listed,
           page,
           hasMore: rows.length > PAGE_SIZE,
-          latestId,
+          // A post created in between can be in the list already, and is then not new
+          latestId: Math.max(latestId, ...listed.map((post) => post.id)),
         };
       },
     },

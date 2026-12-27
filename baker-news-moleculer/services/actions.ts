@@ -22,7 +22,7 @@ export type PostPage = {
   posts: Post[];
   page: number;
   hasMore: boolean;
-  /** The ID of the newest post on any page, or 0 without posts. Posts created later have a higher ID. */
+  /** The ID of the newest post on any page, or 0 without posts. Posts created later have a higher ID, except when two are saved at the same moment. */
   latestId: number;
 };
 
