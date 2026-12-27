@@ -62,18 +62,6 @@ export const submitPost = createServerFn({ method: "POST" })
     }
   });
 
-/** Returns a post that was just submitted, or null if it does not exist. The ID comes from the address of the page. */
-export const getSubmittedPost = createServerFn()
-  .validator((input: Actions["posts.get"]["params"]) => input)
-  .handler(async ({ data }): Promise<Post | null> => {
-    try {
-      return await callService("posts.get", data);
-    } catch (error) {
-      if (error instanceof Errors.MoleculerError && error.type === "POST_NOT_FOUND") return null;
-      throw error;
-    }
-  });
-
 /** Returns a post with one page of its comments, or null if the post doesn't exist. */
 export const getPostWithComments = createServerFn()
   .validator((input: Actions["comments.list"]["params"]) => input)

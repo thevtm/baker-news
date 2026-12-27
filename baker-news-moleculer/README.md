@@ -107,9 +107,8 @@ in with it. The session cookie is signed, which stops people from changing it to
 
 ### Submitting a post
 
-After someone submits a post on `/submit`, the main page opens with that post in the "New posts" section above the list.
-It needs this place because it starts at 0 points, so in the list it could be on a later page. The post's ID is in the
-address (`/?submitted=12`), so a reload keeps it there. A click on "Baker News" opens the normal list.
+After someone submits a post on `/submit`, the page of that post opens, where people can comment on it. The post starts at
+0 points, so in the list it can be on a later page.
 
 ### Live updates
 

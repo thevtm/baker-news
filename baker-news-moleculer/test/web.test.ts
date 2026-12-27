@@ -301,49 +301,19 @@ async function submitPost(title: string, url: string) {
   await page.getByRole("button", { name: "Submit" }).click();
 }
 
-const newPosts = () => page.getByRole("region", { name: "New posts" });
+/** Waits for the page of a post that was just submitted. */
+const waitForPostPage = () => page.waitForURL(/\/post\/\d+$/);
 
-test("a submitted post is above the list, until the list is opened again", async () => {
-  for (let score = 31; score > 0; score--) await addPost(app.db, { authorId, title: `Post ${score}.`, score });
+test("submitting a post opens its page, with the comment form", async () => {
   await openSubmitPage();
   await submitPost("Warm bread", "https://example.com/bread");
+  await waitForPostPage();
+  await page.getByRole("link", { name: "Warm bread" }).waitFor();
+  await page.getByLabel("Your comment").waitFor();
 
-  await newPosts().getByText("Warm bread").waitFor();
-  assert.equal(await newPosts().getByRole("listitem").count(), 1);
-  assert.equal(await page.getByRole("listitem").count(), 31);
-
-  // A reload keeps it. A newer post by someone else joins it after a click on the notice
-  await page.reload({ waitUntil: "networkidle" });
-  await newPosts().getByText("Warm bread").waitFor();
-  assert.equal(await notice().count(), 0);
-  await createPost("Fresh bread");
-  await notice().click();
-  await newPosts().getByText("Fresh bread").waitFor();
-  assert.equal(await newPosts().getByRole("listitem").count(), 2);
-
-  await page.getByRole("link", { name: "Baker News" }).click();
-  await newPosts().waitFor({ state: "detached" });
-  assert.equal(await page.getByRole("listitem").count(), 30);
-  assert.equal(await page.getByText("Warm bread").count(), 0);
-});
-
-test("a submitted post that is also on this page of the list is shown once", async () => {
-  await addPost(app.db, { authorId, title: "Old bread", score: 1 });
-  await openSubmitPage();
-  await submitPost("Warm bread", "https://example.com/bread");
-  await newPosts().getByText("Warm bread").waitFor();
-  assert.equal(await page.getByRole("listitem").count(), 2);
-
-  // A newer post that someone else created before a reload is in the list, so there is no notice for it
-  await createPost("Fresh bread");
-  await page.reload({ waitUntil: "networkidle" });
-  assert.equal(await page.getByRole("listitem").count(), 3);
-  assert.equal(await notice().count(), 0);
-
-  await page.getByRole("link", { name: "Baker News" }).click();
-  await newPosts().waitFor({ state: "detached" });
-  await post("Warm bread").waitFor();
-  assert.equal(await page.getByRole("listitem").count(), 3);
+  const [saved] = await app.db.select().from(posts);
+  assert.equal(page.url(), `${app.url}/post/${saved!.id}`);
+  assert.equal(saved!.url, "https://example.com/bread");
 });
 
 test("explains what is wrong with a submitted post, and keeps the input", async () => {
@@ -367,7 +337,8 @@ test("explains what is wrong with a submitted post, and keeps the input", async 
 test("the list is up to date when it is opened after submitting a post", async () => {
   await openSubmitPage(); // signing in opened the list, so the router has a copy without the new post
   await submitPost("Warm bread", "https://example.com/bread");
-  await newPosts().getByText("Warm bread").waitFor();
+  await waitForPostPage();
+  await page.getByLabel("Your comment").waitFor();
 
   await page.route(
     (url) => url.pathname.startsWith("/_serverFn"),
@@ -377,7 +348,7 @@ test("the list is up to date when it is opened after submitting a post", async (
     },
   );
   await page.getByRole("link", { name: "Baker News" }).click();
-  await newPosts().waitFor({ state: "detached" });
+  await page.getByLabel("Your comment").waitFor({ state: "detached" });
   // Without waiting: the first list that is shown has the post
   assert.equal(await post("Warm bread").count(), 1);
   assert.equal(await notice().count(), 0);
@@ -435,9 +406,7 @@ test("the server sends complete pages, also without JavaScript", async () => {
   await addPost(app.db, { authorId, title: "Fresh bread" });
   const html = await (await fetch(app.url)).text();
   assert.match(html, /Fresh bread/);
-  for (const search of ["page=abc", "submitted=abc", "submitted=2147483647", "submitted=2147483648"]) {
-    assert.equal((await fetch(`${app.url}/?${search}`)).status, 200, search);
-  }
+  assert.equal((await fetch(`${app.url}/?page=abc`)).status, 200);
   assert.equal((await fetch(`${app.url}/missing`)).status, 404);
 });
 

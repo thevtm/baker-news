@@ -5,28 +5,14 @@ import type { Post } from "../../../services/actions.ts";
 import { createLiveUpdates } from "../components/live-updates.ts";
 import { PostItem } from "../components/post-item.tsx";
 import { validatePageSearch } from "../page-search.ts";
-import { getSubmittedPost, listNewPosts, listPosts } from "../server/functions.ts";
+import { listNewPosts, listPosts } from "../server/functions.ts";
 
 const root = getRouteApi("__root__");
 
 export const Route = createFileRoute("/")({
-  // `submitted` is the ID of a post that the user has just submitted
-  validateSearch: (search: Record<string, unknown>): { page?: number; submitted?: number } => {
-    const submitted = Number(search.submitted);
-    // Leaving out an invalid value isn't enough: the router then keeps the value from the address
-    return {
-      ...validatePageSearch(search),
-      submitted: Number.isInteger(submitted) && submitted > 0 && submitted < 2 ** 31 ? submitted : undefined,
-    };
-  },
-  loaderDeps: ({ search: { page, submitted } }) => ({ page, submitted }),
-  loader: async ({ deps: { page, submitted } }) => {
-    const [list, submittedPost] = await Promise.all([
-      listPosts({ data: { page } }),
-      submitted ? getSubmittedPost({ data: { id: submitted } }) : null,
-    ]);
-    return { ...list, submittedPost };
-  },
+  validateSearch: validatePageSearch,
+  loaderDeps: ({ search: { page } }) => ({ page }),
+  loader: ({ deps }) => listPosts({ data: deps }),
   component: PostsPage,
 });
 
@@ -38,17 +24,11 @@ function PostsPage() {
   const rootData = root.useLoaderData();
 
   // Posts created since the list was loaded. They go above the list, because they start with 0 points: in the list,
-  // they could be on a later page. Loading the list again leaves only the post that the user has just submitted, if any.
-  const [newPosts, setNewPosts] = createSignal<Post[]>(() => {
-    const { submittedPost } = data();
-    return submittedPost ? [submittedPost] : [];
-  });
-  // After a reload, the list can be newer than the submitted post
-  const newestShownId = () => Math.max(data().latestId, newPosts()[0]?.id ?? 0);
+  // they could be on a later page. Loading the list again empties this, and each post is then in its normal place.
+  const [newPosts, setNewPosts] = createSignal<Post[]>(() => (data(), []));
+  const newestShownId = () => newPosts()[0]?.id ?? data().latestId;
   const [loading, setLoading] = createSignal(false);
-  // The submitted post can be on this page of the list too
-  const listedPosts = createMemo(() => data().posts.filter(({ id }) => !newPosts().some((post) => post.id === id)));
-  const allPosts = createMemo(() => [...newPosts(), ...listedPosts()]);
+  const allPosts = createMemo(() => [...newPosts(), ...data().posts]);
   const live = createLiveUpdates(allPosts);
   const hasUnseenPosts = () => data().page === 1 && live.latestId() > newestShownId();
   let heading: HTMLHeadingElement | undefined;
@@ -111,7 +91,7 @@ function PostsPage() {
           {items(newPosts)}
         </section>
       </Show>
-      {items(listedPosts)}
+      {items(() => data().posts)}
       <Show when={allPosts().length === 0}>
         <p class="p-16 text-center">No posts here.</p>
       </Show>
