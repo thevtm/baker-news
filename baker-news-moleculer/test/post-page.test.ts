@@ -126,6 +126,95 @@ test("a new comment keeps votes and other forms as they are", async () => {
   assert.equal(await newReply("Old comment").inputValue(), "A draft");
 });
 
+/** Holds back requests to save (POST) or load (GET) something, until `release` is called. */
+async function hold(method: "GET" | "POST") {
+  let release = () => {};
+  let setAnswered = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  /** The server has answered the first request. */
+  const answered = new Promise<void>((resolve) => (setAnswered = resolve));
+  await page.route(
+    (url) => url.pathname.startsWith("/_serverFn"),
+    async (route) => {
+      if (route.request().method() !== method) return route.fallback();
+      const response = await route.fetch(); // the server answers now, but the page gets the answer later
+      setAnswered();
+      await released;
+      await route.fulfill({ response });
+    },
+  );
+  return { release, answered };
+}
+
+/** Makes the router load the page again in the background. */
+const loadAgain = () => page.getByRole("link", { name: "comments" }).click();
+
+test("loading the list again keeps drafts", async () => {
+  await add("Old comment");
+  await signIn(page, app, "alice");
+  await open();
+  await comment("Old comment").getByRole("button", { name: "reply" }).click();
+  await newReply("Old comment").fill("A draft");
+  await add("Someone else's comment", undefined, 5);
+
+  await loadAgain();
+  await comment("Someone else's comment").waitFor();
+  assert.deepEqual(await contents(), ["Someone else's comment", "Old comment"]);
+  assert.equal(await newReply("Old comment").inputValue(), "A draft");
+});
+
+test("a new comment stays when a list from before it arrives later", async () => {
+  await add("Old comment");
+  await signIn(page, app, "alice");
+  await open();
+  await add("Someone else's comment", undefined, 5);
+
+  const load = await hold("GET");
+  await loadAgain();
+  await load.answered;
+  const save = await hold("POST");
+  await newComment().fill("New comment");
+  await page.getByRole("button", { name: "Add Comment" }).click();
+  await save.answered;
+  load.release();
+  await comment("Someone else's comment").waitFor();
+  save.release();
+  await comment("New comment").waitFor();
+  assert.deepEqual(await contents(), ["New comment", "Someone else's comment", "Old comment"]);
+
+  // The next list has it too
+  await add("Third comment", undefined, 9);
+  await loadAgain();
+  await comment("Third comment").waitFor();
+  assert.deepEqual(await contents(), ["Third comment", "Someone else's comment", "New comment", "Old comment"]);
+});
+
+test("saving a reply doesn't take the focus from another form", async () => {
+  await add("Old comment");
+  await signIn(page, app, "alice");
+  await open();
+  await comment("Old comment").getByRole("button", { name: "reply" }).click();
+  await newReply("Old comment").fill("My reply");
+  const save = await hold("POST");
+  await comment("Old comment").getByRole("button", { name: "Reply", exact: true }).click();
+  await newComment().click();
+  save.release();
+  await comment("My reply").waitFor();
+  await page.keyboard.type("Still here");
+  assert.equal(await newComment().inputValue(), "Still here");
+});
+
+test("signing out closes the forms", async () => {
+  await add("Old comment");
+  await signIn(page, app, "alice");
+  await open();
+  await comment("Old comment").getByRole("button", { name: "reply" }).click();
+  await newReply("Old comment").waitFor();
+  await page.getByRole("button", { name: "Sign Out" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Sign in" }).waitFor();
+  assert.equal(await page.getByRole("textbox").count(), 0);
+});
+
 test("vote on a comment, and remove the vote", async () => {
   await add("Tasty", undefined, 4);
   await signIn(page, app, "alice");

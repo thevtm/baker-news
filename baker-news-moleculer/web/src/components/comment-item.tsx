@@ -17,7 +17,8 @@ export function CommentItem(props: {
   onReply: (content: string) => Promise<string | undefined>;
 }) {
   const navigate = useNavigate();
-  const [result, setResult] = createSignal<CommentScore & { vote: Vote }>(() => props.comment);
+  // Signing out also resets these, because the vote is not yours any more
+  const [result, setResult] = createSignal<CommentScore & { vote: Vote }>(() => (props.signedIn, props.comment));
   // A closed form stays on the page, hidden, so that it keeps its text
   const [form, setForm] = createSignal<"never opened" | "open" | "closed">("never opened");
   let textarea: HTMLTextAreaElement | undefined;
@@ -33,9 +34,12 @@ export function CommentItem(props: {
   async function handleReply(content: string) {
     const error = await props.onReply(content);
     if (error) return error;
+    const { activeElement } = document;
+    const hadFocus = activeElement === document.body || textarea?.form?.contains(activeElement);
     setForm("closed");
     flush();
-    replyButton?.focus(); // the form that had the focus is gone
+    // The form that had the focus is gone. If you already write somewhere else, the focus stays there.
+    if (hadFocus) replyButton?.focus();
   }
 
   return (
@@ -69,7 +73,7 @@ export function CommentItem(props: {
           <p class="text-sm break-words whitespace-pre-wrap">{props.comment.content}</p>
         </div>
       </article>
-      <Show when={form() !== "never opened"}>
+      <Show when={props.signedIn && form() !== "never opened"}>
         <div hidden={form() === "closed"}>
           <CommentForm
             label="Your reply"
