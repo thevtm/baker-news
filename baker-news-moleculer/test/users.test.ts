@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { setTimeout } from "node:timers/promises";
 
+import { eq, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
-import { call } from "../services/actions.ts";
+import { call, type User } from "../services/actions.ts";
+import { users } from "../services/users/schema.ts";
 import UsersService from "../services/users/users.service.ts";
 import { startBroker } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
@@ -23,6 +26,16 @@ after(async () => {
 
 const signIn = (username: string) => call(broker, "users.signIn", { username });
 
+/** Waits until a query in the test database is blocked by another transaction. */
+async function waitForLock() {
+  const blocked = sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`;
+  const deadline = Date.now() + 5_000;
+  while ((await database.db.execute(blocked)).rows.length === 0) {
+    if (Date.now() > deadline) throw new Error("No query is blocked");
+    await setTimeout(10);
+  }
+}
+
 test("signing in creates the account once, whatever the letter case", async () => {
   const alice = await signIn(" Alice ");
   assert.equal(alice.username, "Alice");
@@ -35,6 +48,28 @@ test("signing in twice at the same time creates one account", async () => {
   assert.equal(new Set(found.map((user) => user.id)).size, 1);
 });
 
+test("signing in finds an account that another request is creating", async () => {
+  let signingIn: Promise<User> | undefined;
+  const id = await database.db.transaction(async (tx) => {
+    const [user] = await tx.insert(users).values({ username: "erin", role: "user" }).returning();
+    // Doesn't see the new account yet, so it tries to create it too, and waits for this transaction
+    signingIn = signIn("erin");
+    await waitForLock();
+    return user!.id;
+  });
+  assert.deepEqual(await signingIn, { id, username: "erin" });
+});
+
+test("new accounts are normal users, and their role stays private", async () => {
+  const frank = await signIn("frank");
+  const [row] = await database.db.select({ role: users.role }).from(users).where(eq(users.id, frank.id));
+  assert.equal(row?.role, "user");
+
+  assert.deepEqual(Object.keys(frank).toSorted(), ["id", "username"]);
+  const [found] = await call(broker, "users.getMany", { ids: [frank.id] });
+  assert.deepEqual(Object.keys(found!).toSorted(), ["id", "username"]);
+});
+
 test("rejects invalid usernames", async () => {
   for (const username of ["ab", "a".repeat(33), "with space", "semi;colon", "   "]) {
     await assert.rejects(signIn(username), { code: 422 }, username);
@@ -45,4 +80,10 @@ test("getMany finds users by ID", async () => {
   const dave = await signIn("dave");
   assert.deepEqual(await call(broker, "users.getMany", { ids: [dave.id, 999_999] }), [dave]);
   assert.deepEqual(await call(broker, "users.getMany", { ids: [] }), []);
+});
+
+test("getMany rejects invalid IDs", async () => {
+  for (const ids of [undefined, 1, ["1"], [1.5], [null]]) {
+    await assert.rejects(broker.call("users.getMany", { ids }), { code: 422 }, JSON.stringify(ids));
+  }
 });

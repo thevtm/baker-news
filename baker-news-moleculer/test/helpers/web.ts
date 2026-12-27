@@ -11,7 +11,7 @@ import { createTestDatabase } from "./database.ts";
 
 export type WebApp = Awaited<ReturnType<typeof startWebApp>>;
 
-async function findFreePort() {
+export async function findFreePort() {
   const server = createServer().listen(0);
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;

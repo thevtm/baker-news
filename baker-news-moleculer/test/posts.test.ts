@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 
+import { desc, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
 import { call, type Vote } from "../services/actions.ts";
@@ -42,6 +43,34 @@ test("lists the highest score first, then the newest", async () => {
     posts.map((post) => post.id),
     [top, newer, older, last],
   );
+});
+
+test("lists the highest ID first when the score and time are equal", async () => {
+  const createdAt = new Date("2026-01-01");
+  const ids: number[] = [];
+  for (let i = 0; i < 3; i++) ids.push(await addPost(database.db, { createdAt }));
+
+  const { posts } = await list();
+  assert.deepEqual(
+    posts.map((post) => post.id),
+    ids.toReversed(),
+  );
+});
+
+test("the index matches the order of the list", async () => {
+  // PostgreSQL ignores an index with another order, even if only the place of nulls differs, and sorts every post
+  const plan = await database.db.transaction(async (tx) => {
+    // The test table is so small that PostgreSQL would read all of it otherwise
+    await tx.execute(sql`set local enable_seqscan = off`);
+    const order = [desc(posts.score), desc(posts.createdAt), desc(posts.id)];
+    const query = tx
+      .select()
+      .from(posts)
+      .orderBy(...order);
+    return JSON.stringify((await tx.execute(sql`explain ${query.limit(31)}`)).rows);
+  });
+  assert.match(plan, /posts_top_idx/);
+  assert.doesNotMatch(plan, /Sort/);
 });
 
 test("shows the author of each post", async () => {
@@ -143,4 +172,17 @@ test("voting needs a signed-in user", async () => {
 
 test("voting on a missing post fails", async () => {
   await assert.rejects(vote(2 ** 31 - 1, "up"), { code: 404, type: "POST_NOT_FOUND" });
+});
+
+test("rejects invalid input", async () => {
+  for (const page of [0, -1, 1.5, 1_000_001, "1"]) {
+    await assert.rejects(broker.call("posts.list", { page }), { code: 422 }, `page ${page}`);
+  }
+
+  const id = await addPost(database.db);
+  const votes = [{ id: 0 }, { id: 1.5 }, { id: 2 ** 31 }, { id: "1" }, { vote: "sideways" }, { vote: undefined }];
+  for (const invalid of votes) {
+    const params = { id, vote: "up", ...invalid };
+    await assert.rejects(broker.call("posts.vote", params, as(1)), { code: 422 }, JSON.stringify(invalid));
+  }
 });
