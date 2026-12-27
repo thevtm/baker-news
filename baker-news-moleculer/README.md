@@ -2,7 +2,7 @@
 
 A Hacker News clone built to learn microservices with [Moleculer](https://moleculer.services/).
 
-**Status**: work in progress. You can sign in, list posts, vote on them, see their scores change live and get a notice about new posts. You can't submit posts or comment yet.
+**Status**: work in progress. You can sign in, list posts, vote on them, see their scores change live and get a notice about new posts. You can't submit posts or comment on the page yet, but the services can do both.
 
 ## Overview
 
@@ -22,7 +22,7 @@ or [Docker](https://www.docker.com/), with its `compose` command. With [mise](ht
 ```sh
 mise trust && mise install # install the pinned tool versions
 mise run setup             # install everything, start PostgreSQL and NATS, and migrate the database
-mise run db:seed           # add sample users, posts and votes
+mise run db:seed           # add sample users, posts, comments and votes
 mise run dev               # run the services and the web app, in watch mode
 ```
 
@@ -48,6 +48,7 @@ The services find each other through NATS, so you can run each one in its own te
 ```sh
 pnpm run runner services/users/users.service.ts
 pnpm run runner services/posts/posts.service.ts
+pnpm run runner services/comments/comments.service.ts
 pnpm run dev:web
 ```
 
@@ -174,6 +175,13 @@ as well.
   After 3 failed attempts, the message moves to the `FAILED_MESSAGES` channel. Nothing reads that channel yet.
   A message can arrive more than once, so handlers must cope with repeats.
 
+### Repeated messages
+
+For some messages a repeat does no harm: saving the same name twice changes nothing. Counting the same comment twice
+would be wrong, so for such messages a service keeps a table of the ones it has handled. `handleOnce` in
+[db/handled-messages.ts](db/handled-messages.ts) saves that record and the change in one transaction, and skips a message
+that is already in the table.
+
 ### Sending stored messages
 
 A service could save data and then crash before it sends the message about it. To prevent that, a service saves its
@@ -181,7 +189,26 @@ messages in its own `outbox` table, in the same transaction as the data. `Outbox
 checks the table every second, sends the messages and removes each one once NATS has stored it. If NATS is down, or no
 service has listened to the channel yet, the messages wait in the table.
 
-## Author names in the post list
+## Comments
+
+The `comments` service stores comments, replies and the votes on them. The web app doesn't show them yet, but you can
+call the actions in the REPL (`mise run repl`):
+
+```
+call comments.create --postId 1 --content "Tasty" --#user.id 1
+call comments.list --postId 1
+```
+
+- `comments.list` returns pages of 100 comments. Each comment comes right before its replies, and `depth` tells how far
+  to indent it. Comments with the same parent are sorted like posts: highest score first, then newest first.
+- `comments.create` asks the `posts` service whether the post exists.
+- Votes work like those on posts, but send no live updates.
+
+The `posts` service keeps the number of comments of each post, so that the post list needs no call to `comments`. With
+each new comment or reply, the `comments` service saves a `comments.created` message, and the `posts` service adds 1. The
+number is normally up to date after about a second.
+
+## Author names
 
 The `posts` service keeps its own copy of every username, in the table `posts.authors`. This is a read model: a copy of
 another service's data, stored for one purpose. The post list then needs one query and no call to the `users` service.
@@ -191,6 +218,8 @@ another service's data, stored for one purpose. The post list then needs one que
 
 If the `posts` service is down, the message waits, and the service catches up when it runs again. Until the name arrives,
 which normally takes about a second, the post list shows "unknown user".
+
+The `comments` service has a copy too, in `comments.authors`, which works the same way.
 
 Usernames can't change. If that becomes possible, the message needs a version, because an old name could arrive after a
 newer one.
@@ -206,5 +235,7 @@ newer one.
    `broadcast` helper.
 5. If it sends stored messages, add their data to `Messages` in [services/actions.ts](services/actions.ts), add an outbox
    to its tables with `outboxTable`, use `OutboxMixin` instead of `DatabaseMixin`, and save them with `saveMessages`.
-6. If it stores data, define its tables in `services/<name>/schema.ts` and add `DatabaseMixin`
+6. If it receives stored messages that must not be handled twice, add a table with `handledMessagesTable` and handle
+   them with `handleOnce`.
+7. If it stores data, define its tables in `services/<name>/schema.ts` and add `DatabaseMixin`
    from [db/mixin.ts](db/mixin.ts), which provides `this.db`.

@@ -123,6 +123,18 @@ test("a full last page has no next page", async () => {
   assert.equal((await list()).hasMore, false);
 });
 
+test("returns one post, as it is in the list", async () => {
+  const id = await addPost(database.db, { authorId: 7, commentCount: 3 });
+  await addPost(database.db);
+  await vote(id, "up", 2);
+
+  const post = await call(broker, "posts.get", { id }, as(2));
+  assert.deepEqual([post.id, post.vote, post.commentCount], [id, "up", 3]);
+  assert.deepEqual(post, (await list(1, 2)).posts[0]);
+  assert.equal((await call(broker, "posts.get", { id })).vote, "none");
+  await assert.rejects(call(broker, "posts.get", { id: 2 ** 31 - 1 }), { code: 404, type: "POST_NOT_FOUND" });
+});
+
 test("an empty list works", async () => {
   assert.deepEqual(await list(), { posts: [], page: 1, hasMore: false, latestId: 0 });
   assert.equal(await call(broker, "posts.getLatestId", {}), 0);
@@ -281,6 +293,7 @@ test("creates a post by the signed-in user", async () => {
     score: 0,
     scoreVersion: 0,
     vote: "none",
+    commentCount: 0,
   });
   assert.ok(Math.abs(Date.parse(createdAt) - before) < 60_000, createdAt);
 });
@@ -355,6 +368,10 @@ test("checks the title and link of a new post", async () => {
 test("rejects invalid input", async () => {
   for (const page of [0, -1, 1.5, 1_000_001, "1"]) {
     await assert.rejects(broker.call("posts.list", { page }), { code: 422 }, `page ${page}`);
+  }
+
+  for (const id of [0, 1.5, 2 ** 31, "1", undefined]) {
+    await assert.rejects(broker.call("posts.get", { id }), { code: 422 }, `id ${id}`);
   }
 
   for (const afterId of [-1, 1.5, 2 ** 31, "1", undefined]) {

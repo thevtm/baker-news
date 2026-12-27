@@ -1,0 +1,183 @@
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { Errors, type ServiceSchema } from "moleculer";
+
+import type { DatabaseSettings, DatabaseVars } from "../../db/mixin.ts";
+import { OutboxMixin, saveMessages } from "../../db/outbox.ts";
+import { type ActionContext, type ActionResult, call, type Messages } from "../actions.ts";
+import { commentAuthors, comments, commentsOutbox, commentVotes } from "./schema.ts";
+
+// With the longest comments, a page is about 600 KB. NATS refuses messages of more than 1 MB.
+const PAGE_SIZE = 100;
+const MAX_CONTENT_LENGTH = 2000; // of the column
+const MAX_INTEGER = 2 ** 31 - 1; // of a PostgreSQL integer
+
+const voteValues = { up: 1, none: 0, down: -1 };
+
+const idParam = { type: "number", integer: true, min: 1, max: MAX_INTEGER };
+
+type ThreadItem = { id: number; parentId: number | null };
+
+/** Puts each comment right before its replies, and adds its depth. Comments with the same parent keep their order. */
+function toThreads(items: ThreadItem[]) {
+  const replies = Map.groupBy(items, (item) => item.parentId);
+  const threads: { id: number; depth: number }[] = [];
+  // The comments still to add, the next one last. A recursive function could run out of stack in a very deep thread.
+  const waiting: { id: number; depth: number }[] = [];
+  const addToWaiting = (parentId: number | null, depth: number) => {
+    for (const { id } of (replies.get(parentId) ?? []).toReversed()) waiting.push({ id, depth });
+  };
+
+  addToWaiting(null, 0);
+  for (let next = waiting.pop(); next; next = waiting.pop()) {
+    threads.push(next);
+    addToWaiting(next.id, next.depth + 1);
+  }
+  return threads;
+}
+
+/** Comments on posts, replies to them, and the votes on both. */
+const CommentsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
+  name: "comments",
+  mixins: [OutboxMixin(commentsOutbox)],
+
+  channels: {
+    /**
+     * Copies the name of a new user. The same message can arrive twice, and the second one changes nothing. If the
+     * database was emptied but NATS was not, an old message can have the ID of a new user. The newest message wins
+     */
+    async "users.created"({ id, username }: Messages["users.created"]) {
+      await this.db
+        .insert(commentAuthors)
+        .values({ id, username })
+        .onConflictDoUpdate({ target: commentAuthors.id, set: { username } });
+    },
+  },
+
+  actions: {
+    /**
+     * Lists one page of a post's comments, each followed by its replies. Comments with the same parent are sorted like
+     * posts: highest score first, then newest first. The list is empty if the post doesn't exist
+     */
+    list: {
+      params: {
+        postId: idParam,
+        page: { type: "number", integer: true, min: 1, max: 1_000_000, default: 1 },
+      },
+      async handler(ctx: ActionContext<"comments.list">): ActionResult<"comments.list"> {
+        const { postId, page = 1 } = ctx.params;
+        const { user } = ctx.meta;
+
+        // The place of a comment depends on all the others, so sort them all, but read the contents of one page only
+        const items = await this.db
+          .select({ id: comments.id, parentId: comments.parentId })
+          .from(comments)
+          .where(eq(comments.postId, postId))
+          .orderBy(desc(comments.score), desc(comments.createdAt), desc(comments.id));
+        const start = (page - 1) * PAGE_SIZE;
+        const listed = toThreads(items).slice(start, start + PAGE_SIZE);
+
+        const ids = listed.map(({ id }) => id);
+        const rows = await this.db
+          .select({ comment: comments, username: commentAuthors.username, vote: commentVotes.type })
+          .from(comments)
+          .leftJoin(commentAuthors, eq(commentAuthors.id, comments.authorId))
+          .leftJoin(
+            commentVotes,
+            and(eq(commentVotes.commentId, comments.id), user ? eq(commentVotes.userId, user.id) : sql`false`),
+          )
+          .where(inArray(comments.id, ids));
+        const rowsById = new Map(rows.map((row) => [row.comment.id, row]));
+
+        return {
+          comments: listed.map(({ id, depth }) => {
+            const { comment, username, vote } = rowsById.get(id)!; // comments are never deleted
+            return {
+              id,
+              parentId: comment.parentId,
+              depth,
+              content: comment.content,
+              score: comment.score,
+              createdAt: comment.createdAt.toISOString(),
+              author: { id: comment.authorId, username },
+              vote: vote ?? "none",
+            };
+          }),
+          page,
+          hasMore: items.length > start + PAGE_SIZE,
+        };
+      },
+    },
+
+    /** Creates a comment on a post by the signed-in user, or a reply if `parentId` is set, and returns its ID */
+    create: {
+      params: {
+        postId: idParam,
+        parentId: { ...idParam, optional: true },
+        // Control characters are not text, and PostgreSQL can't store all of them. Tabs and line breaks are fine.
+        content: { type: "string", trim: true, min: 1, max: MAX_CONTENT_LENGTH, pattern: /^[\P{Cc}\t\n\r]*$/u },
+      },
+      async handler(ctx: ActionContext<"comments.create">): ActionResult<"comments.create"> {
+        const { postId, parentId, content } = ctx.params;
+        const { user } = ctx.meta;
+        if (!user) throw new Errors.MoleculerClientError("Sign in to comment", 401, "NOT_SIGNED_IN");
+
+        if (parentId) {
+          const isParent = and(eq(comments.id, parentId), eq(comments.postId, postId));
+          const [parent] = await this.db.select({ id: comments.id }).from(comments).where(isParent);
+          if (!parent) throw new Errors.MoleculerClientError("Comment not found", 404, "COMMENT_NOT_FOUND");
+        } else {
+          await call(ctx, "posts.get", { id: postId }); // fails if the post doesn't exist
+        }
+
+        return this.db.transaction(async (tx) => {
+          const [comment] = await tx
+            .insert(comments)
+            .values({ postId, parentId, content, authorId: user.id })
+            .returning({ id: comments.id });
+          // The posts service counts the comments of each post
+          await saveMessages(tx, commentsOutbox, "comments.created", [{ id: comment!.id, postId }]);
+          return comment!;
+        });
+      },
+    },
+
+    /** Votes "up" or "down", or removes the vote with "none" */
+    vote: {
+      params: {
+        id: idParam,
+        vote: { type: "enum", values: ["up", "down", "none"] },
+      },
+      async handler(ctx: ActionContext<"comments.vote">): ActionResult<"comments.vote"> {
+        const { id, vote } = ctx.params;
+        const { user } = ctx.meta;
+        if (!user) throw new Errors.MoleculerClientError("Sign in to vote", 401, "NOT_SIGNED_IN");
+
+        return this.db.transaction(async (tx) => {
+          // Lock the comment, so that votes sent at the same time are counted one after the other
+          const thisComment = eq(comments.id, id);
+          const [comment] = await tx.select({ score: comments.score }).from(comments).where(thisComment).for("update");
+          if (!comment) throw new Errors.MoleculerClientError("Comment not found", 404, "COMMENT_NOT_FOUND");
+
+          const thisVote = and(eq(commentVotes.commentId, id), eq(commentVotes.userId, user.id));
+          const [previous] = await tx.select({ type: commentVotes.type }).from(commentVotes).where(thisVote);
+          const previousVote = previous?.type ?? "none";
+          if (vote === previousVote) return { id, score: comment.score, vote };
+
+          if (vote === "none") {
+            await tx.delete(commentVotes).where(thisVote);
+          } else if (previousVote === "none") {
+            await tx.insert(commentVotes).values({ commentId: id, userId: user.id, type: vote });
+          } else {
+            await tx.update(commentVotes).set({ type: vote }).where(thisVote);
+          }
+
+          const score = comment.score + voteValues[vote] - voteValues[previousVote];
+          await tx.update(comments).set({ score }).where(thisComment);
+          return { id, score, vote };
+        });
+      },
+    },
+  },
+};
+
+export default CommentsService;

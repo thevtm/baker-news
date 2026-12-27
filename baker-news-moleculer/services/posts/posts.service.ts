@@ -1,10 +1,11 @@
 import { and, desc, eq, gt, inArray, max, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
 
+import { handleOnce } from "../../db/handled-messages.ts";
 import type { Database } from "../../db/index.ts";
 import { DatabaseMixin, type DatabaseSettings, type DatabaseVars } from "../../db/mixin.ts";
 import { type ActionContext, type ActionResult, broadcast, type Messages, type Meta, type Post } from "../actions.ts";
-import { authors, posts, postVotes } from "./schema.ts";
+import { authors, posts, postsHandledMessages, postVotes } from "./schema.ts";
 
 const PAGE_SIZE = 30;
 const MAX_INTEGER = 2 ** 31 - 1; // of a PostgreSQL integer
@@ -66,6 +67,16 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
     async "users.created"({ id, username }: Messages["users.created"]) {
       await this.db.insert(authors).values({ id, username }).onConflictDoNothing();
     },
+
+    /** Counts a new comment, once. The same message can arrive twice */
+    async "comments.created"({ id, postId }: Messages["comments.created"]) {
+      await handleOnce(this.db, postsHandledMessages, "comments.created", id, async (tx) => {
+        await tx
+          .update(posts)
+          .set({ commentCount: sql`${posts.commentCount} + 1` })
+          .where(eq(posts.id, postId));
+      });
+    },
   },
 
   actions: {
@@ -92,6 +103,18 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
           // A post created in between can be in the list already, and is then not new
           latestId: Math.max(latestId, ...listed.map((post) => post.id)),
         };
+      },
+    },
+
+    /** Returns one post */
+    get: {
+      params: {
+        id: { type: "number", integer: true, min: 1, max: MAX_INTEGER },
+      },
+      async handler(ctx: ActionContext<"posts.get">): ActionResult<"posts.get"> {
+        const [row] = await selectPosts(this.db, ctx.meta.user).where(eq(posts.id, ctx.params.id));
+        if (!row) throw new Errors.MoleculerClientError("Post not found", 404, "POST_NOT_FOUND");
+        return toPost(row);
       },
     },
 

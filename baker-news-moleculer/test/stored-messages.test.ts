@@ -1,0 +1,204 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { after, afterEach, before, beforeEach, test } from "node:test";
+import { setTimeout } from "node:timers/promises";
+
+import { asc, sql } from "drizzle-orm";
+import type { ServiceBroker, ServiceSchema } from "moleculer";
+
+import { createChannels, natsUrl } from "../moleculer.config.ts";
+import { call } from "../services/actions.ts";
+import CommentsService from "../services/comments/comments.service.ts";
+import { commentAuthors, comments, commentsOutbox } from "../services/comments/schema.ts";
+import PostsService from "../services/posts/posts.service.ts";
+import { authors, posts, postsHandledMessages } from "../services/posts/schema.ts";
+import { users, usersOutbox } from "../services/users/schema.ts";
+import UsersService from "../services/users/users.service.ts";
+import { addPost, startBrokerWith } from "./helpers/broker.ts";
+import { createTestDatabase } from "./helpers/database.ts";
+import { deleteStreams } from "./helpers/nats.ts";
+
+// Runs the services as separate nodes on real NATS, to stop one while the other works
+let database: Awaited<ReturnType<typeof createTestDatabase>>;
+let namespace: string;
+let running: ServiceBroker[];
+
+before(async () => {
+  database = await createTestDatabase();
+});
+
+after(() => database?.drop());
+
+beforeEach(async () => {
+  namespace = `test-${randomUUID()}`;
+  running = [];
+  const tables = [users, usersOutbox, authors, posts, postsHandledMessages, commentAuthors, comments, commentsOutbox];
+  for (const table of tables) await database.db.delete(table);
+});
+
+afterEach(async () => {
+  await Promise.all(running.map((broker) => broker.stop()));
+  await deleteStreams(namespace);
+});
+
+async function start(service: ServiceSchema<any, any, any>) {
+  const transporter = { type: "NATS", options: { url: natsUrl } } as const;
+  const nodeID = `${service.name}-${randomUUID()}`; // a new one each time, as after a real restart
+  const options = { namespace, nodeID, transporter, middlewares: [createChannels()] };
+  const broker = await startBrokerWith(options, database.url, service);
+  running.push(broker);
+  return broker;
+}
+
+async function stop(broker: ServiceBroker) {
+  running = running.filter((other) => other !== broker);
+  await broker.stop();
+}
+
+const signIn = (broker: ServiceBroker, username: string) => call(broker, "users.signIn", { username });
+const knownAuthors = () => database.db.select().from(authors).orderBy(asc(authors.id));
+const waitingMessages = () => database.db.$count(usersOutbox);
+
+const comment = (broker: ServiceBroker, postId: number, parentId?: number) =>
+  call(broker, "comments.create", { postId, parentId, content: "Tasty" }, { meta: { user: { id: 1 } } });
+const commentCounts = async () => {
+  const rows = await database.db.select({ count: posts.commentCount }).from(posts).orderBy(asc(posts.id));
+  return rows.map(({ count }) => count);
+};
+
+/** Waits until a check passes. The test's own time limit stops it. */
+async function until(check: () => Promise<boolean>) {
+  while (!(await check())) await setTimeout(50);
+}
+
+test("the posts service learns the name of a new user", { timeout: 15_000 }, async () => {
+  await start(PostsService);
+  const alice = await signIn(await start(UsersService), "alice");
+  await until(async () => (await knownAuthors()).length === 1);
+  assert.deepEqual(await knownAuthors(), [alice]);
+  await until(async () => (await waitingMessages()) === 0);
+});
+
+test("the posts service catches up after being down", { timeout: 15_000 }, async () => {
+  const postsBroker = await start(PostsService);
+  const usersBroker = await start(UsersService);
+  await stop(postsBroker);
+
+  const alice = await signIn(usersBroker, "alice");
+  const bob = await signIn(usersBroker, "bob");
+  // NATS has stored the messages, so the users service can stop too
+  await until(async () => (await waitingMessages()) === 0);
+  await stop(usersBroker);
+  assert.deepEqual(await knownAuthors(), []);
+
+  await start(PostsService);
+  await until(async () => (await knownAuthors()).length === 2);
+  assert.deepEqual(await knownAuthors(), [alice, bob]);
+});
+
+test("a message that can't be sent waits in the outbox", { timeout: 20_000 }, async () => {
+  // NATS refuses messages for a channel until a service has listened to it once
+  const usersBroker = await start(UsersService);
+  const alice = await signIn(usersBroker, "alice");
+  await setTimeout(1_500); // longer than the time between two checks of the outbox
+  assert.equal(await waitingMessages(), 1);
+
+  await start(PostsService);
+  await until(async () => (await knownAuthors()).length === 1);
+  assert.deepEqual(await knownAuthors(), [alice]);
+});
+
+test("a repeated message changes nothing", { timeout: 15_000 }, async () => {
+  const failed: unknown[] = [];
+  await start({ name: "failures", channels: { FAILED_MESSAGES: (payload: unknown) => void failed.push(payload) } });
+  const broker = await start(PostsService);
+
+  const alice = { id: 1, username: "alice" };
+  const bob = { id: 2, username: "bob" };
+  for (const user of [alice, alice, bob]) await broker.sendToChannel("users.created", user);
+  await until(async () => (await knownAuthors()).length === 2);
+  assert.deepEqual(await knownAuthors(), [alice, bob]);
+  assert.deepEqual(failed, []);
+});
+
+test("a service that is added later learns the names that others already know", { timeout: 15_000 }, async () => {
+  await start(PostsService);
+  const alice = await signIn(await start(UsersService), "alice");
+  await until(async () => (await knownAuthors()).length === 1);
+
+  await start(CommentsService);
+  await until(async () => (await database.db.$count(commentAuthors)) === 1);
+  assert.deepEqual(await database.db.select().from(commentAuthors), [alice]);
+});
+
+test("the posts service counts comments and replies", { timeout: 15_000 }, async () => {
+  await start(PostsService);
+  const broker = await start(CommentsService);
+  const postId = await addPost(database.db);
+  await addPost(database.db);
+
+  // Comments use another node to check the post, so wait until it is known
+  await broker.waitForServices("posts", 5_000);
+  const { id } = await comment(broker, postId);
+  await comment(broker, postId, id);
+  await until(async () => (await database.db.$count(postsHandledMessages)) === 2);
+  assert.deepEqual(await commentCounts(), [2, 0]);
+});
+
+test("the posts service counts the replies that were sent while it was down", { timeout: 15_000 }, async () => {
+  const postsBroker = await start(PostsService);
+  const broker = await start(CommentsService);
+  const postId = await addPost(database.db);
+  await broker.waitForServices("posts", 5_000);
+  const { id } = await comment(broker, postId);
+  await until(async () => (await database.db.$count(postsHandledMessages)) === 1);
+  await stop(postsBroker);
+
+  await comment(broker, postId, id);
+  await until(async () => (await database.db.$count(commentsOutbox)) === 0);
+  assert.deepEqual(await commentCounts(), [1]);
+
+  await start(PostsService);
+  await until(async () => (await database.db.$count(postsHandledMessages)) === 2);
+  assert.deepEqual(await commentCounts(), [2]);
+});
+
+test("a repeated message about a comment is counted once", { timeout: 15_000 }, async () => {
+  const broker = await start(PostsService);
+  const postId = await addPost(database.db);
+  for (const id of [1, 1, 2, 1]) await broker.sendToChannel("comments.created", { id, postId });
+
+  // Messages are handled in order, so the last repeat is done when a message sent after it is
+  await broker.sendToChannel("comments.created", { id: 3, postId });
+  await until(async () => (await database.db.$count(postsHandledMessages)) === 3);
+  assert.deepEqual(await commentCounts(), [3]);
+});
+
+test("the migrations save a message for each account that already exists", async () => {
+  const [alice] = await database.db.insert(users).values({ username: "alice", role: "user" }).returning();
+  for (const name of ["0003_author_names", "0004_comments"]) {
+    await database.db.delete(usersOutbox);
+    const migration = await readFile(`db/migrations/${name}.sql`, "utf8");
+    await database.db.execute(sql.raw(migration.split("--> statement-breakpoint").at(-1)!));
+
+    const [message] = await database.db.select().from(usersOutbox);
+    assert.equal(message?.channel, "users.created", name);
+    assert.deepEqual(message?.payload, { id: alice!.id, username: "alice" }, name);
+  }
+});
+
+test(
+  "the comments service uses the newest name when old messages have the same user ID",
+  { timeout: 15_000 },
+  async () => {
+    const broker = await start(CommentsService);
+    for (const username of ["old-name", "alice"]) await broker.sendToChannel("users.created", { id: 1, username });
+    await broker.sendToChannel("users.created", { id: 2, username: "bob" });
+    await until(async () => (await database.db.$count(commentAuthors)) === 2);
+    assert.deepEqual(await database.db.select().from(commentAuthors).orderBy(asc(commentAuthors.id)), [
+      { id: 1, username: "alice" },
+      { id: 2, username: "bob" },
+    ]);
+  },
+);

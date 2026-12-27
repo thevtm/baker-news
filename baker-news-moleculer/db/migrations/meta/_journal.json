@@ -29,6 +29,13 @@
       "when": 1798335775103,
       "tag": "0003_author_names",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798367854257,
+      "tag": "0004_comments",
+      "breakpoints": true
     }
   ]
 }
