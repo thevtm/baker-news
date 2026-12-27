@@ -3,11 +3,12 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { type AddressInfo, createServer } from "node:net";
 
-import { natsUrl } from "../../moleculer.config.ts";
+import { createChannels, natsUrl } from "../../moleculer.config.ts";
 import PostsService from "../../services/posts/posts.service.ts";
 import UsersService from "../../services/users/users.service.ts";
 import { startBrokerWith } from "./broker.ts";
 import { createTestDatabase } from "./database.ts";
+import { deleteStreams } from "./nats.ts";
 
 export type WebApp = Awaited<ReturnType<typeof startWebApp>>;
 
@@ -26,7 +27,8 @@ export async function startWebApp() {
   const namespace = `test-${randomUUID()}`;
   const database = await createTestDatabase();
   const transporter = { type: "NATS", options: { url: natsUrl } } as const;
-  const services = await startBrokerWith({ namespace, transporter }, database.url, PostsService, UsersService);
+  const options = { namespace, transporter, middlewares: [createChannels()] };
+  const services = await startBrokerWith(options, database.url, PostsService, UsersService);
 
   const port = await findFreePort();
   const url = `http://localhost:${port}`;
@@ -42,6 +44,7 @@ export async function startWebApp() {
       await once(web, "exit");
     }
     await services.stop();
+    await deleteStreams(namespace);
     await database.drop();
   }
 

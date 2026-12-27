@@ -3,9 +3,9 @@ import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 
 import { ServiceBroker } from "moleculer";
-import { connect } from "nats";
 
-import config, { natsUrl } from "../moleculer.config.ts";
+import config from "../moleculer.config.ts";
+import { deleteStreams } from "./helpers/nats.ts";
 
 // Uses real NATS, because the in-memory adapter doesn't retry messages or keep failed ones.
 // A new namespace for each run keeps its messages apart from those of other runs and of the running app.
@@ -42,14 +42,7 @@ before(async () => {
 
 after(async () => {
   await broker.stop();
-
-  // Remove the streams of this run, or NATS would keep them
-  const nats = await connect({ servers: natsUrl });
-  const { streams } = await nats.jetstreamManager();
-  for await (const name of streams.names()) {
-    if (name.startsWith(broker.namespace)) await streams.delete(name);
-  }
-  await nats.close();
+  await deleteStreams(broker.namespace);
 });
 
 test("a message is retried when its handler fails", { timeout: 10_000 }, async () => {

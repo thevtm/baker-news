@@ -2,8 +2,8 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
 
 import { DatabaseMixin, type DatabaseSettings, type DatabaseVars } from "../../db/mixin.ts";
-import { type ActionContext, type ActionResult, broadcast, call } from "../actions.ts";
-import { posts, postVotes } from "./schema.ts";
+import { type ActionContext, type ActionResult, broadcast, type Messages } from "../actions.ts";
+import { authors, posts, postVotes } from "./schema.ts";
 
 const PAGE_SIZE = 30;
 const MAX_INTEGER = 2 ** 31 - 1; // of a PostgreSQL integer
@@ -36,6 +36,13 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
   name: "posts",
   mixins: [DatabaseMixin],
 
+  channels: {
+    /** Copies the name of a new user. The same message can arrive twice, and the second one changes nothing */
+    async "users.created"({ id, username }: Messages["users.created"]) {
+      await this.db.insert(authors).values({ id, username }).onConflictDoNothing();
+    },
+  },
+
   actions: {
     /** Lists one page of posts: highest score first, then newest first */
     list: {
@@ -47,23 +54,19 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
         const { user } = ctx.meta;
 
         const rows = await this.db
-          .select({ post: posts, vote: postVotes.type })
+          .select({ post: posts, username: authors.username, vote: postVotes.type })
           .from(posts)
+          .leftJoin(authors, eq(authors.id, posts.authorId))
           .leftJoin(postVotes, and(eq(postVotes.postId, posts.id), user ? eq(postVotes.userId, user.id) : sql`false`))
           .orderBy(desc(posts.score), desc(posts.createdAt), desc(posts.id))
           .limit(PAGE_SIZE + 1) // one more, to know if there is a next page
           .offset((page - 1) * PAGE_SIZE);
-        const pageRows = rows.slice(0, PAGE_SIZE);
-
-        const authorIds = [...new Set(pageRows.map(({ post }) => post.authorId))];
-        const authors = await call(ctx, "users.getMany", { ids: authorIds });
-        const authorsById = new Map(authors.map((author) => [author.id, author]));
 
         return {
-          posts: pageRows.map(({ post: { authorId, ...post }, vote }) => ({
+          posts: rows.slice(0, PAGE_SIZE).map(({ post: { authorId, ...post }, username, vote }) => ({
             ...post,
             createdAt: post.createdAt.toISOString(),
-            author: authorsById.get(authorId)!, // accounts are never deleted
+            author: { id: authorId, username },
             vote: vote ?? "none",
           })),
           page,

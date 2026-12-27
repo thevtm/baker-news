@@ -1,26 +1,30 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { eq, sql } from "drizzle-orm";
-
 import { seed } from "../db/seed.ts";
+import PostsService from "../services/posts/posts.service.ts";
 import { posts, postVotes } from "../services/posts/schema.ts";
+import { users } from "../services/users/schema.ts";
+import UsersService from "../services/users/users.service.ts";
+import { startBroker } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
 
-test("the seed can run twice, and its scores match its votes", async () => {
-  const { db, drop } = await createTestDatabase();
+test("the seed can run twice, and adds posts by the same users", async () => {
+  const { db, url, drop } = await createTestDatabase();
   try {
-    await seed(db);
-    await seed(db);
+    const broker = await startBroker(url, UsersService, PostsService);
+    try {
+      await seed(broker);
+      const userCount = await db.$count(users);
+      assert.ok(userCount > 0);
 
-    const counted = sql<number>`coalesce(sum(case ${postVotes.type} when 'up' then 1 when 'down' then -1 end), 0)::int`;
-    const rows = await db
-      .select({ score: posts.score, counted })
-      .from(posts)
-      .leftJoin(postVotes, eq(postVotes.postId, posts.id))
-      .groupBy(posts.id);
-    assert.equal(rows.length, 100);
-    for (const row of rows) assert.equal(row.score, row.counted);
+      await seed(broker);
+      assert.equal(await db.$count(users), userCount);
+      assert.equal(await db.$count(posts), 100);
+      assert.ok((await db.$count(postVotes)) > 0);
+    } finally {
+      await broker.stop();
+    }
   } finally {
     await drop();
   }

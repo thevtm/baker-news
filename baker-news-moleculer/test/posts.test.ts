@@ -6,8 +6,8 @@ import type { ServiceBroker } from "moleculer";
 
 import { call, type EventContext, type PostScore, type Vote } from "../services/actions.ts";
 import PostsService from "../services/posts/posts.service.ts";
-import { posts, postVotes } from "../services/posts/schema.ts";
-import { addPost, FakeUsersService, startBroker } from "./helpers/broker.ts";
+import { authors, posts, postVotes } from "../services/posts/schema.ts";
+import { addPost, startBroker } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -17,12 +17,14 @@ let sentScores: PostScore[];
 
 before(async () => {
   database = await createTestDatabase();
-  broker = await startBroker(database.url, PostsService, FakeUsersService, {
+  broker = await startBroker(database.url, PostsService, {
     name: "listener",
     events: {
       "posts.scoreChanged": (ctx: EventContext<"posts.scoreChanged">) => void sentScores.push(ctx.params),
     },
   });
+  const names = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, username: `user-${i + 1}` }));
+  await database.db.insert(authors).values(names);
 });
 
 after(async () => {
@@ -95,6 +97,11 @@ test("shows the author of each post", async () => {
       { id: 8, username: "user-8" },
     ],
   );
+});
+
+test("lists a post without the author's name until the name arrives", async () => {
+  await addPost(database.db, { authorId: 9 });
+  assert.deepEqual((await list()).posts[0]?.author, { id: 9, username: null });
 });
 
 test("splits the list into pages of 30", async () => {

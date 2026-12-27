@@ -6,7 +6,7 @@ import { eq, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
 import { call, type User } from "../services/actions.ts";
-import { users } from "../services/users/schema.ts";
+import { users, usersOutbox } from "../services/users/schema.ts";
 import UsersService from "../services/users/users.service.ts";
 import { startBroker } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
@@ -58,6 +58,28 @@ test("signing in finds an account that another request is creating", async () =>
     return user!.id;
   });
   assert.deepEqual(await signingIn, { id, username: "erin" });
+});
+
+test("saves one message for each new account", async () => {
+  await database.db.delete(usersOutbox);
+  const grace = await signIn("grace");
+  await signIn("Grace");
+  // These services run without NATS, so the message stays in the outbox
+  const messages = await database.db.select().from(usersOutbox);
+  assert.deepEqual(
+    messages.map(({ channel, payload }) => ({ channel, payload })),
+    [{ channel: "users.created", payload: grace }],
+  );
+});
+
+test("does not create an account if its message can't be saved", async () => {
+  await database.db.execute(sql`alter table ${usersOutbox} rename to hidden`);
+  try {
+    await assert.rejects(signIn("heidi"));
+  } finally {
+    await database.db.execute(sql`alter table users.hidden rename to outbox`);
+  }
+  assert.deepEqual(await database.db.select().from(users).where(eq(users.username, "heidi")), []);
 });
 
 test("new accounts are normal users, and their role stays private", async () => {

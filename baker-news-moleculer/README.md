@@ -119,7 +119,7 @@ connection.
 ## Database
 
 There is one database, with a separate PostgreSQL schema for each service. A service reads and writes only its own
-tables, and calls other services for the rest.
+tables. For the rest, it calls other services or keeps a copy that messages fill.
 
 To change a table, edit `services/<name>/schema.ts`, then run:
 
@@ -134,7 +134,7 @@ GitHub runs the same mise tasks for each pull request, in [moleculer.yml](../.gi
 
 `mise run check` starts PostgreSQL and NATS, because the tests use them:
 
-- **Service tests** run one service, with fake versions of the services that it calls.
+- **Service tests** run one service, without NATS.
 - **Web tests** use the built web app in a real browser, with [Playwright](https://playwright.dev/), real services and
   real NATS.
 - **Start test** runs `pnpm run start`, and checks that the page works and doesn't wait forever for a stuck database.
@@ -164,9 +164,29 @@ as well.
 
 - **Events** are not stored. A service that is down misses them. Live scores use them.
 - **Channels** store each message in JetStream until a service handles it, and retry if the handler fails.
-  After 3 failed attempts, the message moves to the `FAILED_MESSAGES` channel.
+  After 3 failed attempts, the message moves to the `FAILED_MESSAGES` channel. Nothing reads that channel yet.
   A message can arrive more than once, so handlers must cope with repeats.
-  JetStream only keeps messages for a service that has already run at least once.
+
+### Sending stored messages
+
+A service could save data and then crash before it sends the message about it. To prevent that, a service saves its
+messages in its own `outbox` table, in the same transaction as the data. `OutboxMixin` in [db/outbox.ts](db/outbox.ts)
+checks the table every second, sends the messages and removes each one once NATS has stored it. If NATS is down, or no
+service has listened to the channel yet, the messages wait in the table.
+
+## Author names in the post list
+
+The `posts` service keeps its own copy of every username, in the table `posts.authors`. This is a read model: a copy of
+another service's data, stored for one purpose. The post list then needs one query and no call to the `users` service.
+
+1. When someone signs in for the first time, the `users` service saves the account and a `users.created` message.
+2. The message goes through the channel to the `posts` service, which saves the name.
+
+If the `posts` service is down, the message waits, and the service catches up when it runs again. Until the name arrives,
+which normally takes about a second, the post list shows "unknown user".
+
+Usernames can't change. If that becomes possible, the message needs a version, because an old name could arrive after a
+newer one.
 
 ## Add a service
 
@@ -177,5 +197,7 @@ as well.
    [web/src/server/functions.ts](web/src/server/functions.ts).
 4. If it sends events, add their data to `Events` in [services/actions.ts](services/actions.ts), and send them with the
    `broadcast` helper.
-5. If it stores data, define its tables in `services/<name>/schema.ts` and add `DatabaseMixin`
+5. If it sends stored messages, add their data to `Messages` in [services/actions.ts](services/actions.ts), add an outbox
+   to its tables with `outboxTable`, use `OutboxMixin` instead of `DatabaseMixin`, and save them with `saveMessages`.
+6. If it stores data, define its tables in `services/<name>/schema.ts` and add `DatabaseMixin`
    from [db/mixin.ts](db/mixin.ts), which provides `this.db`.

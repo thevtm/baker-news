@@ -7,7 +7,7 @@ import { broadcast, call } from "../services/actions.ts";
 import PostsService from "../services/posts/posts.service.ts";
 import { posts, postVotes } from "../services/posts/schema.ts";
 import { users } from "../services/users/schema.ts";
-import { addPost } from "./helpers/broker.ts";
+import { addPost, addUser } from "./helpers/broker.ts";
 import { startWebApp, type WebApp } from "./helpers/web.ts";
 
 // Uses the built web app in a real browser
@@ -32,8 +32,7 @@ beforeEach(async () => {
   await app.db.delete(postVotes);
   await app.db.delete(posts);
   await app.db.delete(users);
-  const [author] = await app.db.insert(users).values({ username: "author", role: "user" }).returning();
-  authorId = author!.id;
+  authorId = await addUser(app.db, "author");
   page = await browser.newPage();
   page.setDefaultTimeout(5_000);
 });
@@ -196,6 +195,12 @@ test("the server sends complete pages, also without JavaScript", async () => {
   assert.match(html, /Fresh bread/);
   assert.equal((await fetch(`${app.url}/?page=abc`)).status, 200);
   assert.equal((await fetch(`${app.url}/missing`)).status, 404);
+});
+
+test("shows a post whose author's name has not arrived yet", async () => {
+  await addPost(app.db, { authorId: 2 ** 31 - 1, title: "Fresh bread" });
+  await page.goto(app.url);
+  await post("Fresh bread").getByText("0 points by unknown user").waitFor();
 });
 
 test("does not send details of unexpected errors to the browser", async () => {

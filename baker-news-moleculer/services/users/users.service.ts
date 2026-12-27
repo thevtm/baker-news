@@ -1,16 +1,17 @@
 import { inArray, sql } from "drizzle-orm";
 import type { ServiceSchema } from "moleculer";
 
-import { DatabaseMixin, type DatabaseSettings, type DatabaseVars } from "../../db/mixin.ts";
+import type { DatabaseSettings, DatabaseVars } from "../../db/mixin.ts";
+import { OutboxMixin, saveMessages } from "../../db/outbox.ts";
 import type { ActionContext, ActionResult } from "../actions.ts";
-import { users } from "./schema.ts";
+import { users, usersOutbox } from "./schema.ts";
 
 const publicColumns = { id: users.id, username: users.username };
 
 /** User accounts. */
 const UsersService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
   name: "users",
-  mixins: [DatabaseMixin],
+  mixins: [OutboxMixin(usersOutbox)],
 
   actions: {
     /** Finds a user by name, or creates the account if the name is new. There are no passwords. */
@@ -26,11 +27,13 @@ const UsersService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
           const [user] = await this.db.select(publicColumns).from(users).where(sameName);
           return user;
         };
-        const create = async () => {
-          const values = { username, role: "user" } as const;
-          const [user] = await this.db.insert(users).values(values).onConflictDoNothing().returning(publicColumns);
-          return user;
-        };
+        const create = () =>
+          this.db.transaction(async (tx) => {
+            const values = { username, role: "user" } as const;
+            const created = await tx.insert(users).values(values).onConflictDoNothing().returning(publicColumns);
+            await saveMessages(tx, usersOutbox, "users.created", created);
+            return created[0];
+          });
 
         // `create` returns nothing if another request has just created the same user, so look again
         const user = (await find()) ?? (await create()) ?? (await find());
