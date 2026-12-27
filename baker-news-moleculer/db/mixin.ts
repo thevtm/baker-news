@@ -19,7 +19,8 @@ const mixin: Partial<ServiceSchema<DatabaseSettings, object, DatabaseVars>> = {
   },
 
   async stopped() {
-    await this.db.$client.end();
+    // Ctrl+C in watch mode reaches this process twice, but a pool can only be closed once
+    if (!this.db.$client.ending) await this.db.$client.end();
   },
 };
 

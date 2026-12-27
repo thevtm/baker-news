@@ -1,12 +1,21 @@
-import { ServiceBroker, type ServiceSchema } from "moleculer";
+import { type BrokerOptions, ServiceBroker, type ServiceSchema } from "moleculer";
 
 import type { Database } from "../../db/index.ts";
 import type { User } from "../../services/actions.ts";
 import { posts } from "../../services/posts/schema.ts";
 
 /** Starts services in this process, without NATS. */
-export async function startBroker(databaseUrl: string, ...services: ServiceSchema<any, any, any>[]) {
-  const broker = new ServiceBroker({ logger: false });
+export function startBroker(databaseUrl: string, ...services: ServiceSchema<any, any, any>[]) {
+  return startBrokerWith({}, databaseUrl, ...services);
+}
+
+/** Starts services in this process, with other broker options, such as a connection to NATS. */
+export async function startBrokerWith(
+  options: BrokerOptions,
+  databaseUrl: string,
+  ...services: ServiceSchema<any, any, any>[]
+) {
+  const broker = new ServiceBroker({ ...options, logger: false });
   for (const service of services) {
     broker.createService({ ...service, settings: { ...service.settings, databaseUrl } });
   }

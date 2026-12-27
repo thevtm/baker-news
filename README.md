@@ -57,7 +57,7 @@ A Hacker News clone built to learn microservices with Moleculer. So far you can 
 | Layer    | Technology                                                                     |
 | -------- | ------------------------------------------------------------------------------ |
 | Language | TypeScript                                                                     |
-| Frontend | Not chosen yet                                                                 |
+| Frontend | [TanStack Start](https://tanstack.com/start), [Solid](https://www.solidjs.com/), Tailwind CSS |
 | Backend  | [Moleculer](https://moleculer.services/), Node.js                              |
 | Database | PostgreSQL                                                                     |
 | Queue    | [NATS JetStream](https://docs.nats.io/nats-concepts/jetstream)                 |

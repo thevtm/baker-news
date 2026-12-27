@@ -16,11 +16,10 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
   mixins: [DatabaseMixin],
 
   actions: {
-    /** GET /api/posts?page=1 - highest score first, then newest first */
+    /** Lists one page of posts: highest score first, then newest first */
     list: {
-      rest: "GET /",
       params: {
-        page: { type: "number", integer: true, min: 1, max: 1_000_000, convert: true, default: 1 },
+        page: { type: "number", integer: true, min: 1, max: 1_000_000, default: 1 },
       },
       async handler(ctx: ActionContext<"posts.list">): ActionResult<"posts.list"> {
         const { page = 1 } = ctx.params;
@@ -52,11 +51,10 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
       },
     },
 
-    /** PUT /api/posts/1/vote { "vote": "up" } - or "down", or "none" to remove the vote */
+    /** Votes "up" or "down", or removes the vote with "none" */
     vote: {
-      rest: "PUT /:id/vote",
       params: {
-        id: { type: "number", integer: true, min: 1, max: MAX_INTEGER, convert: true },
+        id: { type: "number", integer: true, min: 1, max: MAX_INTEGER },
         vote: { type: "enum", values: ["up", "down", "none"] },
       },
       async handler(ctx: ActionContext<"posts.vote">): ActionResult<"posts.vote"> {

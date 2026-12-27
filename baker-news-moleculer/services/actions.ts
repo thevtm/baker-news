@@ -19,8 +19,6 @@ export type Post = {
  * so use the helpers below instead of `ctx.call` and `Context`. TypeScript then catches wrong names and inputs.
  */
 export interface Actions {
-  "api.signIn": { params: { username: string }; result: User };
-  "api.signOut": { params: Record<string, never>; result: void };
   "posts.list": { params: { page?: number }; result: { posts: Post[]; page: number; hasMore: boolean } };
   "posts.vote": { params: { id: number; vote: Vote }; result: { id: number; score: number; vote: Vote } };
   "users.getMany": { params: { ids: number[] }; result: User[] };
@@ -29,10 +27,8 @@ export interface Actions {
 
 /** Data that travels with a request through every service it reaches. */
 export type Meta = {
-  /** Set by the gateway from the session cookie. */
+  /** Set by the web app from the session cookie. */
   user?: { id: number } | null;
-  $responseHeaders?: Record<string, string>;
-  $statusCode?: number;
 };
 
 export type ActionContext<Name extends keyof Actions> = Context<Actions[Name]["params"], Meta>;

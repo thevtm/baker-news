@@ -1,0 +1,48 @@
+import { HydrationScript } from "@solidjs/web";
+import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/solid-router";
+import { Loading } from "solid-js";
+
+import { Header } from "../components/header.tsx";
+import { getCurrentUser } from "../server/functions.ts";
+
+import styles from "../styles.css?url";
+
+const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🥖</text></svg>`;
+
+export const Route = createRootRoute({
+  loader: async () => ({ user: await getCurrentUser() }),
+  head: () => ({
+    meta: [{ name: "viewport", content: "width=device-width, initial-scale=1" }, { title: "Baker News" }],
+    links: [
+      { rel: "stylesheet", href: styles },
+      { rel: "icon", href: `data:image/svg+xml,${encodeURIComponent(icon)}` },
+    ],
+  }),
+  component: RootPage,
+});
+
+function RootPage() {
+  const data = Route.useLoaderData();
+
+  return (
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <HydrationScript />
+      </head>
+      <body class="bg-gray-100 font-sans text-gray-600 antialiased lg:my-2 lg:text-sm">
+        <HeadContent />
+        <Loading>
+          <Header user={data().user} />
+          <main class="container mx-auto bg-orange-100">
+            <Outlet />
+          </main>
+          <footer class="container mx-auto flex justify-center bg-orange-200 py-4">
+            © {new Date().getFullYear()} Baker News Ltda.
+          </footer>
+        </Loading>
+        <Scripts />
+      </body>
+    </html>
+  );
+}
