@@ -6,10 +6,10 @@ import { setTimeout } from "node:timers/promises";
 import { ServiceBroker } from "moleculer";
 import { connect, type JsMsg, type NatsConnection } from "nats";
 
-import { PatientNatsAdapter } from "../messages/adapter.ts";
-import { listFailedMessages, replayFailedMessage } from "../messages/failed.ts";
 import config, { createChannels, natsUrl } from "../moleculer.config.ts";
-import { deleteStreams } from "./helpers/nats.ts";
+import { deleteStreams } from "../test/helpers/nats.ts";
+import { PatientNatsAdapter } from "./adapter.ts";
+import { listFailedMessages, replayFailedMessage } from "./failed.ts";
 
 // Uses real NATS, because the in-memory adapter doesn't retry messages or keep failed ones.
 // A new namespace for each run keeps its messages apart from those of other runs and of the running app.

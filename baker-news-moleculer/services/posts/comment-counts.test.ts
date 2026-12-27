@@ -5,14 +5,14 @@ import { setTimeout } from "node:timers/promises";
 import { asc } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
-import { handleOnce } from "../db/handled-messages.ts";
-import { call } from "../services/actions.ts";
-import CommentsService from "../services/comments/comments.service.ts";
-import { comments } from "../services/comments/schema.ts";
-import PostsService from "../services/posts/posts.service.ts";
-import { commentCountProgress, posts, postsHandledMessages } from "../services/posts/schema.ts";
-import { addPost, startBroker } from "./helpers/broker.ts";
-import { createTestDatabase } from "./helpers/database.ts";
+import { handleOnce } from "../../db/handled-messages.ts";
+import { addPost, startBroker } from "../../test/helpers/broker.ts";
+import { createTestDatabase } from "../../test/helpers/database.ts";
+import { call } from "../actions.ts";
+import CommentsService from "../comments/comments.service.ts";
+import { comments } from "../comments/schema.ts";
+import PostsService from "./posts.service.ts";
+import { commentCountProgress, posts, postsHandledMessages } from "./schema.ts";
 
 // Without NATS, so messages arrive only when a test calls `receiveMessage`
 let database: Awaited<ReturnType<typeof createTestDatabase>>;

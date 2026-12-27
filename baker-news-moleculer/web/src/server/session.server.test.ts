@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { test } from "node:test";
 import { promisify } from "node:util";
 
-import { clearSessionCookie, createSessionCookie, readSession } from "../web/src/server/session.server.ts";
+import { clearSessionCookie, createSessionCookie, readSession } from "./session.server.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const cookiePair = (setCookie: string) => setCookie.split(";")[0]!;

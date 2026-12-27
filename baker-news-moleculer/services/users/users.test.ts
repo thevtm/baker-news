@@ -5,11 +5,11 @@ import { setTimeout } from "node:timers/promises";
 import { eq, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
-import { call, type User } from "../services/actions.ts";
-import { users, usersOutbox } from "../services/users/schema.ts";
-import UsersService from "../services/users/users.service.ts";
-import { startBroker } from "./helpers/broker.ts";
-import { createTestDatabase } from "./helpers/database.ts";
+import { startBroker } from "../../test/helpers/broker.ts";
+import { createTestDatabase } from "../../test/helpers/database.ts";
+import { call, type User } from "../actions.ts";
+import { users, usersOutbox } from "./schema.ts";
+import UsersService from "./users.service.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let broker: ServiceBroker;

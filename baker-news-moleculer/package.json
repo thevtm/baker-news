@@ -14,7 +14,7 @@
     "start:web": "pnpm --filter ./web run start",
     "repl": "pnpm run runner --repl",
     "typecheck": "tsc && tsc -p web",
-    "test": "pnpm run build && node --test \"test/**/*.test.ts\"",
+    "test": "pnpm run build && node --test \"**/*.test.ts\"",
     "test:visual": "pnpm run build && playwright test",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",
