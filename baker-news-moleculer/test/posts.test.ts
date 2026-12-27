@@ -4,7 +4,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { desc, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
-import { call, type Vote } from "../services/actions.ts";
+import { call, type EventContext, type PostScore, type Vote } from "../services/actions.ts";
 import PostsService from "../services/posts/posts.service.ts";
 import { posts, postVotes } from "../services/posts/schema.ts";
 import { addPost, FakeUsersService, startBroker } from "./helpers/broker.ts";
@@ -12,10 +12,17 @@ import { createTestDatabase } from "./helpers/database.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let broker: ServiceBroker;
+/** The scores that the posts service sent in events. */
+let sentScores: PostScore[];
 
 before(async () => {
   database = await createTestDatabase();
-  broker = await startBroker(database.url, PostsService, FakeUsersService);
+  broker = await startBroker(database.url, PostsService, FakeUsersService, {
+    name: "listener",
+    events: {
+      "posts.scoreChanged": (ctx: EventContext<"posts.scoreChanged">) => void sentScores.push(ctx.params),
+    },
+  });
 });
 
 after(async () => {
@@ -24,6 +31,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
+  sentScores = [];
   await database.db.delete(postVotes);
   await database.db.delete(posts);
 });
@@ -120,23 +128,48 @@ test("shows only your own vote", async () => {
 
 test("every change of vote updates the score", async () => {
   const id = await addPost(database.db);
-  const steps: [Vote, number][] = [
-    ["none", 0],
-    ["up", 1],
-    ["up", 1],
-    ["down", -1],
-    ["down", -1],
-    ["none", 0],
-    ["down", -1],
-    ["up", 1],
-    ["none", 0],
+  // The version goes up only when the score changes
+  const steps: [Vote, number, number][] = [
+    ["none", 0, 0],
+    ["up", 1, 1],
+    ["up", 1, 1],
+    ["down", -1, 2],
+    ["down", -1, 2],
+    ["none", 0, 3],
+    ["down", -1, 4],
+    ["up", 1, 5],
+    ["none", 0, 6],
   ];
 
-  for (const [type, score] of steps) {
-    assert.deepEqual(await vote(id, type), { id, score, vote: type });
+  for (const [type, score, scoreVersion] of steps) {
+    assert.deepEqual(await vote(id, type), { id, score, scoreVersion, vote: type });
     const [post] = (await list(1, 1)).posts;
     assert.deepEqual([post?.score, post?.vote], [score, type]);
   }
+});
+
+test("sends the full score to other services when it changes", async () => {
+  const id = await addPost(database.db, { score: 10 });
+  await vote(id, "up");
+  await vote(id, "up"); // changes nothing
+  await vote(id, "down");
+  await assert.rejects(vote(2 ** 31 - 1, "up"));
+
+  assert.deepEqual(sentScores, [
+    { id, score: 11, scoreVersion: 1 },
+    { id, score: 9, scoreVersion: 2 },
+  ]);
+});
+
+test("returns the current scores of the requested posts", async () => {
+  const id = await addPost(database.db, { score: 3 });
+  await addPost(database.db);
+  await vote(id, "up");
+
+  const missingId = 2 ** 31 - 1;
+  assert.deepEqual(await call(broker, "posts.getScores", { ids: [id, missingId] }), [
+    { id, score: 4, scoreVersion: 1 },
+  ]);
 });
 
 test("a vote changes only its own post", async () => {
@@ -162,6 +195,10 @@ test("votes sent at the same time are all counted once", async () => {
   // Each user sends the same vote twice
   await Promise.all([...voters, ...voters].map((userId) => vote(id, "up", userId)));
   assert.equal((await list()).posts[0]?.score, 20);
+  // Each change has its own version, and the last one has the final score
+  const last = sentScores.toSorted((a, b) => a.scoreVersion - b.scoreVersion).at(-1);
+  assert.equal(new Set(sentScores.map((score) => score.scoreVersion)).size, 20);
+  assert.deepEqual(last, { id, score: 20, scoreVersion: 20 });
 });
 
 test("voting needs a signed-in user", async () => {
@@ -177,6 +214,10 @@ test("voting on a missing post fails", async () => {
 test("rejects invalid input", async () => {
   for (const page of [0, -1, 1.5, 1_000_001, "1"]) {
     await assert.rejects(broker.call("posts.list", { page }), { code: 422 }, `page ${page}`);
+  }
+
+  for (const ids of [[], [0], [1.5], ["1"], [null], Array(31).fill(1), undefined]) {
+    await assert.rejects(broker.call("posts.getScores", { ids }), { code: 422 }, `ids ${JSON.stringify(ids)}`);
   }
 
   const id = await addPost(database.db);

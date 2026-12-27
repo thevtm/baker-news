@@ -1,6 +1,7 @@
 import { createFileRoute, getRouteApi, Link } from "@tanstack/solid-router";
 import { For, Show } from "solid-js";
 
+import { createLiveScores } from "../components/live-scores.ts";
 import { PostItem } from "../components/post-item.tsx";
 import { listPosts } from "../server/functions.ts";
 
@@ -20,11 +21,14 @@ export const Route = createFileRoute("/")({
 function PostsPage() {
   const data = Route.useLoaderData();
   const rootData = root.useLoaderData();
+  const liveScores = createLiveScores(() => data().posts);
 
   return (
     <div class="py-1">
       <ol>
-        <For each={data().posts}>{(post) => <PostItem post={post} signedIn={rootData().user !== null} />}</For>
+        <For each={data().posts}>
+          {(post) => <PostItem post={post} liveScore={liveScores[post.id]} signedIn={rootData().user !== null} />}
+        </For>
       </ol>
       <Show when={data().posts.length === 0}>
         <p class="p-16 text-center">No posts here.</p>

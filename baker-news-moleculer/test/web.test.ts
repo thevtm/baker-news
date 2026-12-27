@@ -3,6 +3,7 @@ import { after, afterEach, before, beforeEach, test } from "node:test";
 
 import { type Browser, chromium, type Page } from "@playwright/test";
 
+import { broadcast, call } from "../services/actions.ts";
 import PostsService from "../services/posts/posts.service.ts";
 import { posts, postVotes } from "../services/posts/schema.ts";
 import { users } from "../services/users/schema.ts";
@@ -42,6 +43,31 @@ afterEach(() => page.close());
 const post = (title: string) => page.getByRole("listitem").filter({ hasText: title });
 const voteUp = (title: string) => post(title).getByRole("button", { name: "Vote up" });
 
+function startPostsService() {
+  app.services.createService({
+    ...PostsService,
+    settings: { ...PostsService.settings, databaseUrl: app.databaseUrl },
+  });
+}
+
+/** Votes as another user, outside the browser. */
+const voteAs = (userId: number, id: number, vote: "up" | "down") =>
+  call(app.services, "posts.vote", { id, vote }, { meta: { user: { id: userId } } });
+
+/** Opens the main page and waits until it receives live scores. */
+async function openLivePage() {
+  const connected = page.waitForResponse((response) => response.url().includes("/scores"));
+  await page.goto(app.url);
+  await connected;
+}
+
+/** Pretends that the user switches to another tab, or back. A test can't really hide a page. */
+const setHidden = (hidden: boolean) =>
+  page.evaluate((hidden) => {
+    Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+
 async function signIn(username: string) {
   // Waits for the scripts, which send the form
   await page.goto(`${app.url}/sign-in`, { waitUntil: "networkidle" });
@@ -68,6 +94,75 @@ test("sign in, vote, remove the vote and sign out", async () => {
   await page.getByRole("button", { name: "Sign Out" }).click();
   await page.getByRole("link", { name: "Sign In" }).waitFor();
   assert.deepEqual(await page.context().cookies(), []);
+});
+
+test("a vote updates the score in other browsers, and the posts keep their place", async () => {
+  await addPost(app.db, { authorId, title: "Fresh bread", score: 2 });
+  const id = await addPost(app.db, { authorId, title: "Old bread", score: 1 });
+  await signIn("alice");
+  await page.getByText("alice", { exact: true }).waitFor();
+
+  const otherPage = await browser.newPage();
+  await otherPage.goto(app.url, { waitUntil: "networkidle" });
+  await otherPage.getByText("1 points").waitFor();
+  await voteUp("Old bread").click();
+  await voteAs(authorId, id, "up");
+
+  for (const view of [page, otherPage]) {
+    await view.getByText("3 points").waitFor();
+    const titles = await view.getByRole("listitem").allInnerTexts();
+    assert.match(titles[0]!, /Fresh bread/);
+    assert.match(titles[1]!, /Old bread/);
+  }
+  await otherPage.close();
+});
+
+test("ignores a score that arrives after a newer one", async () => {
+  const id = await addPost(app.db, { authorId, title: "Fresh bread" });
+  const otherId = await addPost(app.db, { authorId, title: "Old bread" });
+  await openLivePage();
+
+  await broadcast(app.services, "posts.scoreChanged", { id, score: 20, scoreVersion: 2 });
+  await post("Fresh bread").getByText("20 points").waitFor();
+  await broadcast(app.services, "posts.scoreChanged", { id, score: 10, scoreVersion: 1 });
+  await broadcast(app.services, "posts.scoreChanged", { id: otherId, score: 5, scoreVersion: 1 });
+  // The last event has arrived, so the one before it has too
+  await post("Old bread").getByText("5 points").waitFor();
+  await post("Fresh bread").getByText("20 points").waitFor();
+});
+
+test("a hidden page disconnects, and shows the current scores when it is visible again", async () => {
+  const id = await addPost(app.db, { authorId, title: "Fresh bread" });
+  await openLivePage();
+  await voteAs(1, id, "up");
+  await post("Fresh bread").getByText("1 points").waitFor();
+
+  const disconnected = page.waitForEvent("requestfailed", (request) => request.url().includes("/scores"));
+  await setHidden(true);
+  await disconnected;
+  await voteAs(2, id, "up");
+  await voteAs(3, id, "up");
+  assert.match(await post("Fresh bread").innerText(), /1 points/);
+
+  await setHidden(false);
+  await post("Fresh bread").getByText("3 points").waitFor();
+});
+
+test("connects again by itself when the posts service comes back", async () => {
+  const id = await addPost(app.db, { authorId, title: "Fresh bread" });
+  await openLivePage();
+  await setHidden(true);
+  await voteAs(1, id, "up");
+
+  await app.services.destroyService("posts");
+  try {
+    const failed = page.waitForEvent("requestfailed", (request) => request.url().includes("/scores"));
+    await setHidden(false);
+    await failed;
+  } finally {
+    startPostsService();
+  }
+  await post("Fresh bread").getByText("1 points").waitFor({ timeout: 10_000 }); // browsers wait a few seconds
 });
 
 test("voting while signed out leads to the sign-in page", async () => {
@@ -112,9 +207,6 @@ test("does not send details of unexpected errors to the browser", async () => {
     assert.match(html, /Something went wrong/);
     assert.doesNotMatch(html, /posts\.list|SERVICE_NOT/);
   } finally {
-    app.services.createService({
-      ...PostsService,
-      settings: { ...PostsService.settings, databaseUrl: app.databaseUrl },
-    });
+    startPostsService();
   }
 });

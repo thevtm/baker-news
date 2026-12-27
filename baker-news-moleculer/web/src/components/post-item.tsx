@@ -1,8 +1,9 @@
 import { useNavigate } from "@tanstack/solid-router";
-import { createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 
-import type { Post, Vote } from "../../../services/actions.ts";
+import type { Post, PostScore, Vote } from "../../../services/actions.ts";
 import { vote } from "../server/functions.ts";
+import { newestScore } from "./live-scores.ts";
 import { timeAgo } from "./time-ago.ts";
 
 function VoteButton(props: { icon: string; label: string; active: boolean; pending: boolean; onClick: () => void }) {
@@ -25,10 +26,11 @@ function VoteButton(props: { icon: string; label: string; active: boolean; pendi
   );
 }
 
-export function PostItem(props: { post: Post; signedIn: boolean }) {
+export function PostItem(props: { post: Post; liveScore?: PostScore; signedIn: boolean }) {
   const navigate = useNavigate();
   // Voting changes these in place, without loading the list again, so that the posts don't move
-  const [result, setResult] = createSignal(() => ({ score: props.post.score, vote: props.post.vote }));
+  const [result, setResult] = createSignal<PostScore & { vote: Vote }>(() => props.post);
+  const newest = createMemo(() => newestScore(result(), props.liveScore));
   const [pending, setPending] = createSignal(false);
 
   const site = () => (URL.canParse(props.post.url) ? new URL(props.post.url) : null);
@@ -74,7 +76,7 @@ export function PostItem(props: { post: Post; signedIn: boolean }) {
           </Show>
         </div>
         <div class="text-xs text-gray-500">
-          {result().score} points by {props.post.author.username} {timeAgo(props.post.createdAt)}
+          {newest().score} points by {props.post.author.username} {timeAgo(props.post.createdAt)}
         </div>
       </div>
     </li>
