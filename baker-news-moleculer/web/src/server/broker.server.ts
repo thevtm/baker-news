@@ -27,7 +27,7 @@ async function startBroker() {
   });
   await broker.start();
   // `mise run dev` starts the services at the same time as this server. A call to a missing service fails by itself.
-  await broker.waitForServices(["users", "posts"], 10_000).catch(() => {});
+  await broker.waitForServices(["users", "posts", "comments"], 10_000).catch(() => {});
   return broker;
 }
 

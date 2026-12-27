@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/solid-start";
 import { Errors } from "moleculer";
 
-import type { Actions, Post, User } from "../../../services/actions.ts";
+import type { Actions, CommentPage, Post, User } from "../../../services/actions.ts";
 import { callService } from "./broker.server.ts";
 import { endSession, getSession, startSession } from "./cookies.server.ts";
 
@@ -73,3 +73,35 @@ export const getSubmittedPost = createServerFn()
       throw error;
     }
   });
+
+/** Returns a post with one page of its comments, or null if the post doesn't exist. */
+export const getPostWithComments = createServerFn()
+  .validator((input: Actions["comments.list"]["params"]) => input)
+  .handler(async ({ data }): Promise<({ post: Post } & CommentPage) | null> => {
+    try {
+      const [post, comments] = await Promise.all([
+        callService("posts.get", { id: data.postId }),
+        callService("comments.list", data),
+      ]);
+      return { post, ...comments };
+    } catch (error) {
+      // The post is missing, or the address has something else in place of its ID
+      if (error instanceof Errors.MoleculerClientError) return null;
+      throw error;
+    }
+  });
+
+export const createComment = createServerFn({ method: "POST" })
+  .validator((input: Actions["comments.create"]["params"]) => input)
+  .handler(async ({ data }): Promise<{ id: number } | { error: string }> => {
+    try {
+      return await callService("comments.create", data);
+    } catch (error) {
+      if (!(error instanceof Errors.ValidationError)) throw error;
+      return { error: "Write 1 to 2,000 characters of plain text." };
+    }
+  });
+
+export const voteOnComment = createServerFn({ method: "POST" })
+  .validator((input: Actions["comments.vote"]["params"]) => input)
+  .handler(({ data }) => callService("comments.vote", data));

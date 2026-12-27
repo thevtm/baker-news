@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SubmitRouteImport } from './routes/submit'
 import { Route as UpdatesRouteImport } from './routes/updates'
+import { Route as PostIdRouteImport } from './routes/post.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,18 +35,25 @@ const UpdatesRoute = UpdatesRouteImport.update({
   path: '/updates',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PostIdRoute = PostIdRouteImport.update({
+  id: '/post/$id',
+  path: '/post/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/sign-in': typeof SignInRoute
   '/submit': typeof SubmitRoute
   '/updates': typeof UpdatesRoute
+  '/post/$id': typeof PostIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/sign-in': typeof SignInRoute
   '/submit': typeof SubmitRoute
   '/updates': typeof UpdatesRoute
+  '/post/$id': typeof PostIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +61,14 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/submit': typeof SubmitRoute
   '/updates': typeof UpdatesRoute
+  '/post/$id': typeof PostIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/sign-in' | '/submit' | '/updates'
+  fullPaths: '/' | '/sign-in' | '/submit' | '/updates' | '/post/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/sign-in' | '/submit' | '/updates'
-  id: '__root__' | '/' | '/sign-in' | '/submit' | '/updates'
+  to: '/' | '/sign-in' | '/submit' | '/updates' | '/post/$id'
+  id: '__root__' | '/' | '/sign-in' | '/submit' | '/updates' | '/post/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,6 +76,7 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   SubmitRoute: typeof SubmitRoute
   UpdatesRoute: typeof UpdatesRoute
+  PostIdRoute: typeof PostIdRoute
 }
 
 declare module '@tanstack/solid-router' {
@@ -99,6 +109,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof UpdatesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/post/$id': {
+      id: '/post/$id'
+      path: '/post/$id'
+      fullPath: '/post/$id'
+      preLoaderRoute: typeof PostIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -107,6 +124,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   SubmitRoute: SubmitRoute,
   UpdatesRoute: UpdatesRoute,
+  PostIdRoute: PostIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

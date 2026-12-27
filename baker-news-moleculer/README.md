@@ -2,7 +2,7 @@
 
 A Hacker News clone built to learn microservices with [Moleculer](https://moleculer.services/).
 
-**Status**: work in progress. You can sign in, submit posts, list them, vote on them, see their scores change live and get a notice about new posts. You can't comment on the page yet, but the services can store comments.
+**Status**: work in progress. You can sign in, submit posts, list them, vote on them, see their scores change live, get a notice about new posts, and read, write and vote on comments.
 
 ## Overview
 
@@ -87,7 +87,8 @@ Browser
 TanStack Start server (a Moleculer node)
    │  NATS
    ├── users
-   └── posts
+   ├── posts
+   └── comments
 ```
 
 - **Pages** are in [web/src/routes](web/src/routes), one file for each address. The server renders them first, then Solid
@@ -101,7 +102,7 @@ project it imports only `services/actions.ts` and `moleculer.config.ts`.
 
 TanStack Start's support for Solid 2 is still a release candidate, so those versions are pinned exactly.
 
-Anyone can list posts, but only signed-in users can vote and submit posts. There are no passwords, so anyone who knows a username can sign
+Anyone can read posts and comments, but only signed-in users can submit posts, comment and vote. There are no passwords, so anyone who knows a username can sign
 in with it. The session cookie is signed, which stops people from changing it to become another user.
 
 ### Submitting a post
@@ -112,7 +113,7 @@ address (`/?submitted=12`), so a reload keeps it there. A click on "Baker News" 
 
 ### Live updates
 
-When someone votes, the post list shows the new score on every open page. The posts keep their place until you reload.
+When someone votes on a post, every open page that shows the post shows the new score. The posts keep their place until you reload.
 
 1. The `posts` service saves the vote and broadcasts the event `posts.scoreChanged` with the full score.
 2. Each web server passes it on to the pages that show the post, through `/updates`, a stream of
@@ -166,7 +167,7 @@ See [test/helpers/database.ts](test/helpers/database.ts).
 
 ### Visual tests
 
-`mise run test:visual` takes screenshots of the main page, also after live updates, and of the submit page, and compares them with the reference
+`mise run test:visual` takes screenshots of the main page, also after live updates, of the submit page and of the page of a post. It compares them with the reference
 images in [test/visual/screenshots](test/visual/screenshots).
 
 If a test fails, run `pnpm exec playwright show-report` to see what changed. On GitHub, the same report is in the
@@ -223,8 +224,14 @@ service has listened to the channel yet, the messages wait in the table.
 
 ## Comments
 
-The `comments` service stores comments, replies and the votes on them. The web app doesn't show them yet, but you can
-call the actions in the REPL (`mise run repl`):
+The `comments` service stores comments, replies and the votes on them. The page of a post, `/post/<id>`, shows them. There
+are no live updates for comments: a page shows other people's new comments and votes after a reload.
+
+Your own new comment appears at once, above the other comments with the same parent. After a reload, it is in its normal
+place. The form for a new comment is only on the first page of comments, because the next pages can start in the middle
+of a thread.
+
+You can also call the actions in the REPL (`mise run repl`):
 
 ```
 call comments.create --postId 1 --content "Tasty" --#user.id 1

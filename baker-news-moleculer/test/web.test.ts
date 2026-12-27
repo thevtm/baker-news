@@ -176,7 +176,12 @@ test("connects again by itself when the posts service comes back", async () => {
 test("shows a notice for new posts, and loads them above the list after a click", async () => {
   for (let score = 31; score > 0; score--) await addPost(app.db, { authorId, title: `Post ${score}.`, score });
   await openLivePage();
-  const titles = () => page.getByRole("listitem").getByRole("link").filter({ hasNotText: "(" }).allInnerTexts();
+  const titles = () =>
+    page
+      .getByRole("listitem")
+      .getByRole("link")
+      .filter({ hasNotText: /\(|comments/ })
+      .allInnerTexts();
   const titlesBefore = await titles();
   const place = await post("Post 31.").boundingBox();
   assert.equal(await notice().count(), 0);

@@ -1,6 +1,7 @@
 import { type BrokerOptions, ServiceBroker, type ServiceSchema } from "moleculer";
 
 import type { Database } from "../../db/index.ts";
+import { commentAuthors, comments } from "../../services/comments/schema.ts";
 import { authors, posts } from "../../services/posts/schema.ts";
 import { users } from "../../services/users/schema.ts";
 
@@ -23,10 +24,11 @@ export async function startBrokerWith(
   return broker;
 }
 
-/** Adds a user whose name the posts service already knows, and returns the user's ID. */
+/** Adds a user whose name the posts and comments services already know, and returns the user's ID. */
 export async function addUser(db: Database, username: string) {
   const [user] = await db.insert(users).values({ username, role: "user" }).returning();
   await db.insert(authors).values({ id: user!.id, username });
+  await db.insert(commentAuthors).values({ id: user!.id, username });
   return user!.id;
 }
 
@@ -37,4 +39,16 @@ export async function addPost(db: Database, values: Partial<typeof posts.$inferI
     .values({ title: "A post", url: "https://example.com", authorId: 1, ...values })
     .returning();
   return post!.id;
+}
+
+/** Adds a comment and returns its ID. Doesn't change the comment count of the post. */
+export async function addComment(
+  db: Database,
+  values: Pick<typeof comments.$inferInsert, "postId" | "authorId"> & Partial<typeof comments.$inferInsert>,
+) {
+  const [comment] = await db
+    .insert(comments)
+    .values({ content: "Tasty", ...values })
+    .returning();
+  return comment!.id;
 }
