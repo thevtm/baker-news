@@ -1,4 +1,5 @@
-import { index, integer, pgSchema, primaryKey, timestamp, varchar } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, check, index, integer, pgSchema, primaryKey, timestamp, varchar } from "drizzle-orm/pg-core";
 
 import { handledMessagesTable } from "../../db/handled-messages.ts";
 
@@ -65,3 +66,15 @@ export const authors = postsSchema.table("authors", {
 
 /** Messages that the posts service has handled, for those that must not be handled twice. */
 export const postsHandledMessages = handledMessagesTable(postsSchema);
+
+/** How far the regular check of the comment counts has come. Has one row, or none before the first check. */
+export const commentCountProgress = postsSchema.table(
+  "comment_count_progress",
+  {
+    // Always true, so that there can't be a second row
+    id: boolean().primaryKey().default(true),
+    // The next check starts after this post
+    lastPostId: integer("last_post_id").notNull(),
+  },
+  (table) => [check("comment_count_progress_one_row", sql`${table.id}`)],
+);

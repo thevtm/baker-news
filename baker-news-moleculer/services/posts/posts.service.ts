@@ -1,3 +1,5 @@
+import { setTimeout } from "node:timers/promises";
+
 import { and, desc, eq, gt, inArray, max, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
 
@@ -5,6 +7,7 @@ import { handleOnce } from "../../db/handled-messages.ts";
 import type { Database } from "../../db/index.ts";
 import { DatabaseMixin, type DatabaseSettings, type DatabaseVars } from "../../db/mixin.ts";
 import { type ActionContext, type ActionResult, broadcast, type Messages, type Meta, type Post } from "../actions.ts";
+import { correctCommentCounts } from "./comment-counts.ts";
 import { authors, posts, postsHandledMessages, postVotes } from "./schema.ts";
 
 const PAGE_SIZE = 30;
@@ -57,10 +60,17 @@ async function getLatestId(db: Database) {
   return row?.id ?? 0;
 }
 
+type PostsSettings = DatabaseSettings & { countCheckInterval: number };
+type PostsVars = DatabaseVars & { countChecksStop: AbortController; countChecksDone: Promise<void> };
+
 /** Posts and the votes on them. */
-const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
+const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
   name: "posts",
   mixins: [DatabaseMixin],
+
+  settings: {
+    countCheckInterval: 5 * 60_000, // between two checks of the comment counts, in milliseconds
+  },
 
   channels: {
     /** Copies the name of a new user. The same message can arrive twice, and the second one changes nothing */
@@ -172,6 +182,16 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
       },
     },
 
+    /**
+     * Compares the comment counts of the next 500 posts with the comments service, and corrects the wrong ones. The
+     * service also does this by itself every 5 minutes. Fails if a check is already running
+     */
+    async correctCommentCounts(): ActionResult<"posts.correctCommentCounts"> {
+      const result = await correctCommentCounts(this.db, this.broker);
+      if (!result) throw new Errors.MoleculerClientError("A check is already running", 409, "CHECK_RUNNING");
+      return result;
+    },
+
     /** Votes "up" or "down", or removes the vote with "none" */
     vote: {
       params: {
@@ -215,6 +235,31 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
         return result;
       },
     },
+  },
+
+  started() {
+    this.countChecksStop = new AbortController();
+    const { signal } = this.countChecksStop;
+
+    const checkCounts = async () => {
+      while (true) {
+        await setTimeout(this.settings.countCheckInterval, undefined, { signal }).catch(() => {}); // stopping ends the wait
+        if (signal.aborted) return;
+        try {
+          await correctCommentCounts(this.db, this.broker, signal);
+        } catch (error) {
+          // For example, the comments service is down
+          this.logger.warn("Could not check the comment counts. The next check tries again:", (error as Error).message);
+        }
+      }
+    };
+    this.countChecksDone = checkCounts();
+  },
+
+  async stopped() {
+    // Not set if the service failed to start
+    this.countChecksStop?.abort();
+    await this.countChecksDone;
   },
 };
 
