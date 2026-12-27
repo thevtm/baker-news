@@ -16,8 +16,8 @@ TanStack Start server (a Moleculer node)
 
 - **Pages** are in [web/src/routes](../web/src/routes), one file for each address. The server renders them first, then Solid
   takes over in the browser.
-- **Server functions** in [web/src/server/functions.ts](../web/src/server/functions.ts) are the only way from the browser to
-  the services. Each one calls an action.
+- **Server functions** in [web/src/server/functions.ts](../web/src/server/functions.ts) are the way from the browser to the
+  services. The one exception is `/updates`, which sends [live updates](#live-updates).
 - **Server-only code** is in files that end in `.server.ts`. The build fails if one would reach the browser.
 
 The web app has its own package, because Solid needs a build step and different TypeScript settings. From the rest of the
@@ -70,7 +70,8 @@ call comments.list --postId 1
 
 - `comments.list` returns pages of 100 comments. Each comment comes right before its replies, and `depth` tells how far
   to indent it. Comments with the same parent are sorted like posts: highest score first, then newest first.
-- `comments.create` asks the `posts` service whether the post exists.
+- `comments.create` asks the `posts` service whether the post exists. For a reply, it only checks that the parent
+  comment exists.
 - Votes work like those on posts, but send no live updates.
 
 The post list also shows the number of comments of each post. See [Comment counts](messages.md#comment-counts).
