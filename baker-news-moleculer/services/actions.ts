@@ -17,7 +17,7 @@ export type Post = PostScore & {
   author: { id: number; username: string | null };
   /** The signed-in user's vote. Always "none" when signed out. */
   vote: Vote;
-  /** Includes replies. A new comment counts once its message reaches the posts service. */
+  /** Includes replies. A new comment counts once its message reaches the posts service, or when a regular check finds it. */
   commentCount: number;
 };
 export type PostPage = {
@@ -57,6 +57,9 @@ export type CommentPage = {
 export interface Actions {
   "comments.list": { params: { postId: number; page?: number }; result: CommentPage };
   "comments.create": { params: { postId: number; parentId?: number; content: string }; result: { id: number } };
+  /** Leaves out posts without comments. */
+  "comments.getCounts": { params: { postIds: number[] }; result: { postId: number; count: number }[] };
+  "comments.listIds": { params: { postId: number; afterId: number }; result: number[] };
   "comments.vote": { params: { id: number; vote: Vote }; result: CommentScore & { vote: Vote } };
   "posts.list": { params: { page?: number }; result: PostPage };
   "posts.get": { params: { id: number }; result: Post };
@@ -65,6 +68,7 @@ export interface Actions {
   "posts.getScores": { params: { ids: number[] }; result: PostScore[] };
   "posts.create": { params: { title: string; url: string }; result: { id: number } };
   "posts.vote": { params: { id: number; vote: Vote }; result: PostScore & { vote: Vote } };
+  "posts.correctCommentCounts": { params: object; result: { checked: number; corrected: number } };
   "users.getMany": { params: { ids: number[] }; result: User[] };
   "users.signIn": { params: { username: string }; result: User };
 }

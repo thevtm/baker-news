@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
 
 import type { DatabaseSettings, DatabaseVars } from "../../db/mixin.ts";
@@ -8,6 +8,7 @@ import { commentAuthors, comments, commentsOutbox, commentVotes } from "./schema
 
 // With the longest comments, a page is about 600 KB. NATS refuses messages of more than 1 MB.
 const PAGE_SIZE = 100;
+const MAX_IDS = 10_000; // about 110 KB with the longest IDs
 const MAX_CONTENT_LENGTH = 2000; // of the column
 const MAX_INTEGER = 2 ** 31 - 1; // of a PostgreSQL integer
 
@@ -105,6 +106,41 @@ const CommentsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
           page,
           hasMore: items.length > start + PAGE_SIZE,
         };
+      },
+    },
+
+    /** Returns the number of comments, including replies, of each post. Leaves out posts without comments */
+    getCounts: {
+      params: {
+        postIds: { type: "array", min: 1, max: 1_000, items: idParam },
+      },
+      handler(ctx: ActionContext<"comments.getCounts">): ActionResult<"comments.getCounts"> {
+        return this.db
+          .select({ postId: comments.postId, count: count() })
+          .from(comments)
+          .where(inArray(comments.postId, ctx.params.postIds))
+          .groupBy(comments.postId);
+      },
+    },
+
+    /**
+     * Lists the IDs of a post's comments and replies, lowest first, at most 10,000. To get the rest, call it again with
+     * the last ID as `afterId`, until the list is empty
+     */
+    listIds: {
+      params: {
+        postId: idParam,
+        afterId: { type: "number", integer: true, min: 0, max: MAX_INTEGER },
+      },
+      async handler(ctx: ActionContext<"comments.listIds">): ActionResult<"comments.listIds"> {
+        const { postId, afterId } = ctx.params;
+        const rows = await this.db
+          .select({ id: comments.id })
+          .from(comments)
+          .where(and(eq(comments.postId, postId), gt(comments.id, afterId)))
+          .orderBy(asc(comments.id))
+          .limit(MAX_IDS);
+        return rows.map(({ id }) => id);
       },
     },
 

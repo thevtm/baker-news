@@ -234,6 +234,22 @@ The `posts` service keeps the number of comments of each post, so that the post 
 each new comment or reply, the `comments` service saves a `comments.created` message, and the `posts` service adds 1. The
 number is normally up to date after about a second.
 
+### Wrong comment counts
+
+A count can become wrong, for example when a message fails too often. So the `posts` service checks up to 500 posts every
+5 minutes, and logs each correction. It saves how far it has come, and starts again from the first post after the last
+one. With 10,000 posts and one `posts` process, each post is checked about every 1 hour and 40 minutes. To check the next 500 posts now, run
+`call posts.correctCommentCounts` in the REPL.
+
+1. The service asks `comments` how many comments each of these posts has.
+2. For a post with a different number, it gets the IDs of all its comments, saves their number as the new count, and
+   records their messages as handled. A message that arrives later, even one that is sent again, then counts nothing.
+3. If a message changes the count during step 2, the service leaves the post for a later check.
+
+The check can also correct a count whose message was only a moment late, so a logged correction doesn't always mean that
+a message was lost. If several processes run the `posts` service, each has its own timer, but a PostgreSQL advisory lock
+lets only one check run at a time.
+
 ## Author names
 
 The `posts` service keeps its own copy of every username, in the table `posts.authors`. This is a read model: a copy of

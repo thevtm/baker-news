@@ -150,6 +150,31 @@ test("lists a comment without the author's name until the name arrives", async (
   assert.deepEqual((await list()).comments[0]?.author, { id: 9, username: null });
 });
 
+test("counts the comments and replies of each post", async () => {
+  const id = await addComment();
+  await addComment({ parentId: id });
+  await addComment({ postId: OTHER_POST_ID });
+  const counts = await call(broker, "comments.getCounts", { postIds: [POST_ID, MISSING_ID] });
+  assert.deepEqual(counts, [{ postId: POST_ID, count: 2 }]);
+});
+
+test("lists the IDs of a post's comments in parts of 10,000", async () => {
+  await addComment({ postId: OTHER_POST_ID });
+  const rows = Array(5_001).fill({ postId: POST_ID, authorId: 1, content: "Tasty" });
+  for (let i = 0; i < 2; i++) await database.db.insert(comments).values(rows);
+
+  const listIds = (afterId: number) => call(broker, "comments.listIds", { postId: POST_ID, afterId });
+  const first = await listIds(0);
+  const second = await listIds(first.at(-1)!);
+  assert.deepEqual([first.length, second.length], [10_000, 2]);
+  assert.deepEqual(await listIds(second.at(-1)!), []);
+  const ids = [...first, ...second];
+  assert.deepEqual(
+    ids,
+    [...new Set(ids)].toSorted((a, b) => a - b),
+  );
+});
+
 test("saves a message for each new comment and reply", async () => {
   const { id } = await create("A comment");
   const reply = await create("A reply", id, 2);
@@ -269,6 +294,15 @@ test("rejects invalid input", async () => {
       { postId: POST_ID, content },
     ]),
     ...[0, 1.5, 2 ** 31, "1", undefined].map((id): [string, object] => ["comments.vote", { id, vote: "up" }]),
+    ...[[], [0], ["1"], Array(1_001).fill(1), undefined].map((postIds): [string, object] => [
+      "comments.getCounts",
+      { postIds },
+    ]),
+    ...[0, "1", undefined].map((postId): [string, object] => ["comments.listIds", { postId, afterId: 0 }]),
+    ...[-1, 1.5, 2 ** 31, "1", undefined].map((afterId): [string, object] => [
+      "comments.listIds",
+      { postId: POST_ID, afterId },
+    ]),
     ...["sideways", undefined].map((vote): [string, object] => ["comments.vote", { id, vote }]),
   ];
   for (const [action, params] of invalidInputs) {
