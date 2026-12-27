@@ -52,7 +52,7 @@ export const submitPost = createServerFn({ method: "POST" })
     } catch (error) {
       // The session can end while the form is open
       if (error instanceof Errors.MoleculerError && error.type === "NOT_SIGNED_IN") {
-        return { error: "You are signed out. Sign in to submit a post." };
+        return { error: "You are signed out. Sign in again in another tab, then submit the post here." };
       }
       if (!(error instanceof Errors.ValidationError)) throw error;
       const [problem] = error.data as { field: string; type: string }[];

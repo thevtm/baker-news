@@ -359,6 +359,54 @@ test("explains what is wrong with a submitted post, and keeps the input", async 
   assert.deepEqual(await app.db.select().from(posts), []);
 });
 
+test("the list is up to date when it is opened after submitting a post", async () => {
+  await openSubmitPage(); // signing in opened the list, so the router has a copy without the new post
+  await submitPost("Warm bread", "https://example.com/bread");
+  await newPosts().getByText("Warm bread").waitFor();
+
+  await page.route(
+    (url) => url.pathname.startsWith("/_serverFn"),
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await route.continue();
+    },
+  );
+  await page.getByRole("link", { name: "Baker News" }).click();
+  await newPosts().waitFor({ state: "detached" });
+  // Without waiting: the first list that is shown has the post
+  assert.equal(await post("Warm bread").count(), 1);
+  assert.equal(await notice().count(), 0);
+});
+
+test("someone who leaves the submit page while the post is being saved stays where they went", async () => {
+  await openSubmitPage();
+  let savePost = () => {};
+  const held = new Promise<void>((resolve) => (savePost = resolve));
+  await page.route(
+    (url) => url.pathname.startsWith("/_serverFn"),
+    async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    },
+  );
+  await submitPost("Warm bread", "https://example.com/bread");
+  await page.getByRole("link", { name: "Baker News" }).click();
+  await page.getByText("No posts here.").waitFor();
+  const saved = page.waitForResponse((response) => response.request().method() === "POST");
+  savePost();
+  await (await saved).finished();
+  await notice().waitFor();
+  await page.waitForTimeout(200); // time for the page to handle the response
+  assert.equal(page.url(), `${app.url}/`);
+});
+
+test("the header fits on a phone with the longest username", async () => {
+  await page.setViewportSize({ width: 375, height: 600 });
+  await signIn("w".repeat(32));
+  await page.getByRole("button", { name: "Sign Out" }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+});
+
 test("the submit page asks signed-out people to sign in", async () => {
   await page.goto(`${app.url}/submit`, { waitUntil: "networkidle" });
   assert.equal(await page.getByRole("link", { name: "Submit" }).count(), 0);

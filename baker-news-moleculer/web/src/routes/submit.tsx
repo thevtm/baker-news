@@ -1,4 +1,4 @@
-import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/solid-router";
+import { createFileRoute, getRouteApi, Link, useRouter } from "@tanstack/solid-router";
 import { createSignal, Show } from "solid-js";
 
 import { submitPost } from "../server/functions.ts";
@@ -28,7 +28,7 @@ function SubmitPage() {
 }
 
 function SubmitForm() {
-  const navigate = useNavigate();
+  const router = useRouter();
   const [error, setError] = createSignal("");
   const [pending, setPending] = createSignal(false);
 
@@ -40,7 +40,11 @@ function SubmitForm() {
     try {
       const result = await submitPost({ data: { title: form.get("title") as string, url: form.get("url") as string } });
       if ("error" in result) return setError(result.error);
-      await navigate({ to: "/", search: { submitted: result.id } });
+      // The router would show its saved copy of the list for a moment, which doesn't know the new post
+      router.clearCache({ filter: (match) => match.routeId === "/" });
+      // Someone who has gone to another page in the meantime stays there
+      if (router.latestLocation.pathname !== "/submit") return;
+      await router.navigate({ to: "/", search: { submitted: result.id } });
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {
