@@ -68,6 +68,35 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
       },
     },
 
+    /** Creates a post by the signed-in user and returns its ID. Several posts can have the same title or link */
+    create: {
+      params: {
+        title: { type: "string", trim: true, min: 5, max: 255 },
+        url: {
+          type: "string",
+          trim: true,
+          max: 2048,
+          // The page uses it as a link, so other kinds, such as "javascript:", must not get in
+          pattern: /^https?:\/\/\S+$/i,
+          custom(value: unknown, errors: { type: string; actual: unknown }[]) {
+            if (typeof value === "string" && !URL.canParse(value)) errors.push({ type: "url", actual: value });
+            return value;
+          },
+        },
+      },
+      async handler(ctx: ActionContext<"posts.create">): ActionResult<"posts.create"> {
+        const { title, url } = ctx.params;
+        const { user } = ctx.meta;
+        if (!user) throw new Errors.MoleculerClientError("Sign in to submit a post", 401, "NOT_SIGNED_IN");
+
+        const [post] = await this.db
+          .insert(posts)
+          .values({ title, url, authorId: user.id })
+          .returning({ id: posts.id });
+        return post!;
+      },
+    },
+
     /** Votes "up" or "down", or removes the vote with "none" */
     vote: {
       params: {
