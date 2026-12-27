@@ -14,11 +14,19 @@ export async function createTestDatabase() {
   const admin = connect();
   await admin.execute(sql`create database ${sql.identifier(name)}`);
   const db = connect(url.href);
+  // Without a listener, a connection that `setOutage` closes would crash the tests
+  db.$client.on("error", () => {});
 
   async function drop() {
     await db.$client.end();
     await admin.execute(sql`drop database ${sql.identifier(name)}`);
     await admin.$client.end();
+  }
+
+  /** Makes the database refuse every connection and closes the open ones, or makes it work again. */
+  async function setOutage(down: boolean) {
+    await admin.execute(sql`alter database ${sql.identifier(name)} allow_connections ${sql.raw(String(!down))}`);
+    if (down) await admin.execute(sql`select pg_terminate_backend(pid) from pg_stat_activity where datname = ${name}`);
   }
 
   try {
@@ -28,5 +36,5 @@ export async function createTestDatabase() {
     throw error;
   }
 
-  return { db, url: url.href, drop };
+  return { db, url: url.href, setOutage, drop };
 }

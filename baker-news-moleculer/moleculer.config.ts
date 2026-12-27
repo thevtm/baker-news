@@ -1,27 +1,28 @@
-import { Middleware as ChannelsMiddleware } from "@moleculer/channels";
+import { type AdapterConfig, Middleware as ChannelsMiddleware } from "@moleculer/channels";
 import type { BrokerOptions } from "moleculer";
+
+import { PatientNatsAdapter } from "./messages/adapter.ts";
 
 export const natsUrl = process.env.NATS_URL ?? "nats://localhost:4222";
 
 /**
- * Channels: messages stored in NATS JetStream until a service handles them. A message whose handler fails 3 times moves
- * to the FAILED_MESSAGES channel. Without that, it would be deleted. Every broker in a process needs its own.
+ * Channels: messages stored in NATS JetStream until a service handles them. A message whose handler keeps failing is
+ * retried for about 4 minutes, then moves to the FAILED_MESSAGES channel. Every broker in a process needs its own.
  */
-export const createChannels = () =>
-  ChannelsMiddleware({
-    adapter: {
-      type: "NATS",
-      options: {
-        nats: {
-          url: natsUrl,
-          // A service that listens for the first time also receives the messages that are already stored
-          consumerOptions: { config: { deliver_policy: "all" } },
-        },
-        maxRetries: 3, // counts every attempt, including the first
-        deadLettering: { enabled: true, queueName: "FAILED_MESSAGES" },
-      },
+export const createChannels = (retryDelays?: number[]) => {
+  const options = {
+    nats: {
+      url: natsUrl,
+      // By default, a service stops trying after about 20 seconds without NATS, and gets no messages until it restarts
+      connectionOptions: { maxReconnectAttempts: -1 },
+      // A service that listens for the first time also receives the messages that are already stored
+      consumerOptions: { config: { deliver_policy: "all" } },
     },
-  });
+  };
+  // The types leave out that `adapter` can be an adapter
+  const adapter = new PatientNatsAdapter(options, retryDelays) as unknown as AdapterConfig;
+  return ChannelsMiddleware({ adapter });
+};
 
 const config: BrokerOptions = {
   // Nodes only see others in the same namespace
