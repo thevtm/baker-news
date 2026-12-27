@@ -13,6 +13,7 @@ A Hacker News clone built to learn microservices with [Moleculer](https://molecu
 - **Stored messages**: [@moleculer/channels](https://github.com/moleculerjs/channels) on NATS JetStream
 - **Database**: PostgreSQL, with [Drizzle](https://orm.drizzle.team/)
 - **Linting and formatting**: [Oxlint](https://oxc.rs/docs/guide/usage/linter) and [Oxfmt](https://oxc.rs/docs/guide/usage/formatter)
+- **Dead code check**: [Knip](https://knip.dev/)
 
 ## Usage
 
@@ -35,7 +36,7 @@ Other tasks (`mise tasks` lists them all):
 
 ```sh
 mise run repl            # open a REPL connected to the running services (try `nodes` or `call posts.list`)
-mise run check           # lint, check formatting, type check and run the tests
+mise run check           # lint, check formatting, type check, look for dead code and run the tests
 mise run test:visual     # compare pages with their reference images
 mise run format          # format the code
 mise run messages:failed # list the messages that a service could not handle
@@ -184,6 +185,15 @@ mise run test:visual --update-snapshots
 The browser runs in a container (`browser` in [compose.yml](compose.yml)), because fonts differ between computers. The
 first run downloads it, which is about 1 GB. When you update `@playwright/test`, update both versions in `compose.yml`
 as well.
+
+## Dead code
+
+`mise run dead-code` looks for unused files, exports and dependencies with [Knip](https://knip.dev/). `mise run check` and
+GitHub run it too. If it reports something that is used in a way Knip can't see, add it to [knip.jsonc](knip.jsonc) with
+the reason. The check also fails if an exception there is no longer needed.
+
+Knip can't see three things: actions that nobody calls, unused exports in the `schema.ts` files, and code that only tests
+use.
 
 ## Events or channels?
 

@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/knip/schema-jsonc.json",
+  "workspaces": {
+    ".": {
+      // The runner finds the services by their file name
+      "entry": ["services/**/*.service.ts"],
+      // Moleculer loads it for `mise run repl`
+      "ignoreDependencies": ["moleculer-repl"],
+      // The web tests start it in the web folder, which has it as a dependency
+      "ignoreBinaries": ["srvx"],
+    },
+    "web": {
+      // The build leaves this import of moleculer.config.ts as it is, so Node looks for it from web/dist
+      "ignoreDependencies": ["@moleculer/channels"],
+    },
+  },
+}
