@@ -4,9 +4,9 @@ node = "24.24.0"
 pnpm = "12.31.0"
 
 [tasks.setup]
-description = "Install dependencies, start PostgreSQL and NATS, and migrate the database"
+description = "Install dependencies and a test browser, start PostgreSQL and NATS, and migrate the database"
 depends = ["services-up"]
-run = ["pnpm install", "pnpm run db:migrate"]
+run = ["pnpm install", "pnpm exec playwright install --only-shell chromium", "pnpm run db:migrate"]
 
 [tasks.services-up]
 description = "Start PostgreSQL and NATS (podman compose) and wait until they are ready"
@@ -22,7 +22,7 @@ description = "Stop PostgreSQL and NATS (podman compose)"
 run = "podman compose down"
 
 [tasks.dev]
-description = "Start PostgreSQL and NATS, and run all services in one process, in watch mode"
+description = "Start PostgreSQL and NATS, and run the services and the web app in watch mode"
 depends = ["services-up"]
 run = "pnpm run dev"
 

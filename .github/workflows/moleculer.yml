@@ -28,6 +28,7 @@ jobs:
 
       - run: docker compose up --detach
       - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm run lint
       - run: pnpm run format:check
       - run: pnpm run typecheck

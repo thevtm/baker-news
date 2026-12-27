@@ -2,5 +2,5 @@
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "printWidth": 120,
   "sortImports": true,
-  "ignorePatterns": ["db/migrations", "pnpm-lock.yaml"]
+  "ignorePatterns": ["db/migrations", "pnpm-lock.yaml", "web/src/routeTree.gen.ts"]
 }

@@ -2,13 +2,13 @@
 
 A Hacker News clone built to learn microservices with [Moleculer](https://moleculer.services/).
 
-**Status**: work in progress. You can sign in, list posts and vote on them over HTTP. You can't submit posts or
-comment yet, and there is no frontend.
+**Status**: work in progress. You can sign in, list posts and vote on them. You can't submit posts or comment yet.
 
 ## Overview
 
 - **Services**: [Moleculer](https://moleculer.services/), in TypeScript that Node runs directly (no build step)
-- **HTTP API**: [moleculer-web](https://github.com/moleculerjs/moleculer-web)
+- **Web app**: [TanStack Start](https://tanstack.com/start) with [Solid](https://www.solidjs.com/) 2 and
+  [Tailwind CSS](https://tailwindcss.com/)
 - **Calls and events between services**: [NATS](https://nats.io/)
 - **Stored messages**: [@moleculer/channels](https://github.com/moleculerjs/channels) on NATS JetStream
 - **Database**: PostgreSQL, with [Drizzle](https://orm.drizzle.team/)
@@ -21,18 +21,12 @@ Tool versions (Node, pnpm) are pinned in [mise.toml](mise.toml). You also need [
 
 ```sh
 mise trust && mise install # install the pinned tool versions
-mise run setup             # install dependencies, start PostgreSQL and NATS, and migrate the database
-mise run dev               # run all services in one process, in watch mode
+mise run setup             # install everything, start PostgreSQL and NATS, and migrate the database
+mise run db:seed           # add sample users, posts and votes
+mise run dev               # run the services and the web app, in watch mode
 ```
 
-Add sample data, then try it. `cookies.txt` keeps you signed in between the commands:
-
-```sh
-mise run db:seed
-curl http://localhost:3000/api/posts
-curl --cookie-jar cookies.txt http://localhost:3000/api/sign-in --json '{"username": "alice"}'
-curl --cookie cookies.txt -X PUT http://localhost:3000/api/posts/1/vote --json '{"vote": "up"}'
-```
+Then open <http://localhost:3000> and sign in with any username, such as `alice`.
 
 Other tasks (`mise tasks` lists them all):
 
@@ -48,36 +42,56 @@ mise run services-down # stop PostgreSQL and NATS
 The services find each other through NATS, so you can run each one in its own terminal:
 
 ```sh
-pnpm run runner services/api/api.service.ts
 pnpm run runner services/users/users.service.ts
 pnpm run runner services/posts/posts.service.ts
+pnpm run dev:web
+```
+
+### Run the production build
+
+```sh
+pnpm run build
+SESSION_SECRET=<a long random value> pnpm run start
 ```
 
 ### Services
 
-| Service         | URL                         |
-| --------------- | --------------------------- |
-| HTTP API        | <http://localhost:3000/api> |
-| NATS            | `localhost:4222`            |
-| NATS monitoring | <http://localhost:8222/>    |
+| Service         | URL                      |
+| --------------- | ------------------------ |
+| Web app         | <http://localhost:3000/> |
+| NATS            | `localhost:4222`         |
+| NATS monitoring | <http://localhost:8222/> |
 
 Set `PORT`, `NATS_URL` or `DATABASE_URL` to use other addresses.
 
 PostgreSQL uses the same port as in the other Baker News projects, so stop theirs first.
 
-## HTTP API
+## Web app
 
-| Request                    | Body                    | What it does                                             |
-| -------------------------- | ----------------------- | -------------------------------------------------------- |
-| `POST /api/sign-in`        | `{"username": "alice"}` | Signs in, and creates the account if the username is new |
-| `POST /api/sign-out`       |                         | Signs out                                                |
-| `GET /api/posts?page=1`    |                         | Lists 30 posts, highest score first, with your own votes |
-| `PUT /api/posts/<id>/vote` | `{"vote": "up"}`        | Votes `up` or `down`, or removes the vote with `none`    |
+The web app in [web/](web) is a TanStack Start server that joins Moleculer as another node:
 
-Anyone can list posts, but only signed-in users can vote.
+```
+Browser
+   │  HTTP
+TanStack Start server (a Moleculer node)
+   │  NATS
+   ├── users
+   └── posts
+```
 
-There are no passwords, so anyone who knows a username can sign in with it. The session cookie is signed, which stops
-people from changing it to become another user. Set `SESSION_SECRET` to sign it with your own secret.
+- **Pages** are in [web/src/routes](web/src/routes), one file for each address. The server renders them first, then Solid
+  takes over in the browser.
+- **Server functions** in [web/src/server/functions.ts](web/src/server/functions.ts) are the only way from the browser to
+  the services. Each one calls an action.
+- **Server-only code** is in files that end in `.server.ts`. The build fails if one would reach the browser.
+
+The web app has its own package, because Solid needs a build step and different TypeScript settings. From the rest of the
+project it imports only `services/actions.ts` and `moleculer.config.ts`.
+
+TanStack Start's support for Solid 2 is still a release candidate, so those versions are pinned exactly.
+
+Anyone can list posts, but only signed-in users can vote. There are no passwords, so anyone who knows a username can sign
+in with it. The session cookie is signed, which stops people from changing it to become another user.
 
 ## Database
 
@@ -96,7 +110,8 @@ mise run db:migrate  # apply it
 `mise run check` starts PostgreSQL and NATS, because the tests use them:
 
 - **Service tests** run one service, with fake versions of the services that it calls.
-- **Gateway tests** send HTTP requests to several services that run in one process, without NATS.
+- **Web tests** use the built web app in a real browser, with [Playwright](https://playwright.dev/), real services and
+  real NATS.
 - **Message tests** use real NATS, because the in-memory replacement does not retry messages or keep failed ones.
 
 Tests that need a database create their own and drop it afterwards, so your data is not touched.
@@ -115,7 +130,7 @@ See [test/helpers/database.ts](test/helpers/database.ts).
 1. Create `services/<name>/<name>.service.ts` and export the service schema as the default export.
 2. Add its actions, with their input and output types, to [services/actions.ts](services/actions.ts).
    Call them with the `call` helper from that file, so that TypeScript checks the names and inputs.
-3. To expose an action over HTTP, give it a `rest` property, such as `rest: "GET /"`.
-   The gateway serves it under `/api/<name>`. An action without `rest` can only be called by other services.
+3. To use an action in the web app, add a server function that calls it to
+   [web/src/server/functions.ts](web/src/server/functions.ts).
 4. If it stores data, define its tables in `services/<name>/schema.ts` and add `DatabaseMixin`
    from [db/mixin.ts](db/mixin.ts), which provides `this.db`.

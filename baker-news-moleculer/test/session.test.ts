@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { clearSessionCookie, createSessionCookie, readSession } from "../services/api/session.ts";
+import { clearSessionCookie, createSessionCookie, readSession } from "../web/src/server/session.server.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const cookiePair = (setCookie: string) => setCookie.split(";")[0]!;

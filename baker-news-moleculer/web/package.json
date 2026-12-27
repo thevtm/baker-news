@@ -1,0 +1,27 @@
+{
+  "name": "baker-news-moleculer-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "start": "srvx serve --prod --static ../client dist/server/server.js"
+  },
+  "dependencies": {
+    "@moleculer/channels": "^0.3.1",
+    "@solidjs/web": "2.0.6",
+    "@tanstack/solid-router": "2.0.0-rc.12",
+    "@tanstack/solid-start": "2.0.0-rc.12",
+    "moleculer": "^0.15.2",
+    "nats": "^2.29.3",
+    "solid-js": "2.0.6",
+    "srvx": "^1.0.11"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "3.0.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.6"
+  }
+}

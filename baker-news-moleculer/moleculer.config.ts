@@ -4,7 +4,8 @@ import type { BrokerOptions } from "moleculer";
 export const natsUrl = process.env.NATS_URL ?? "nats://localhost:4222";
 
 const config: BrokerOptions = {
-  namespace: "baker-news",
+  // Nodes only see others in the same namespace
+  namespace: process.env.NAMESPACE ?? "baker-news",
 
   // Calls and events between nodes. Not stored: a service that is down misses them.
   transporter: { type: "NATS", options: { url: natsUrl } },
