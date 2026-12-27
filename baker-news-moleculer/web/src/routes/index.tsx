@@ -4,16 +4,13 @@ import { createMemo, createSignal, flush, For, Show } from "solid-js";
 import type { Post } from "../../../services/actions.ts";
 import { createLiveUpdates } from "../components/live-updates.ts";
 import { PostItem } from "../components/post-item.tsx";
+import { validatePageSearch } from "../page-search.ts";
 import { listNewPosts, listPosts } from "../server/functions.ts";
 
 const root = getRouteApi("__root__");
 
 export const Route = createFileRoute("/")({
-  validateSearch: (search: Record<string, unknown>): { page?: number } => {
-    const page = Number(search.page);
-    // Leaving out an invalid page isn't enough: the router then keeps the value from the address
-    return { page: Number.isInteger(page) && page > 1 && page <= 1_000_000 ? page : undefined };
-  },
+  validateSearch: validatePageSearch,
   loaderDeps: ({ search: { page } }) => ({ page }),
   loader: ({ deps }) => listPosts({ data: deps }),
   component: PostsPage,
@@ -57,7 +54,11 @@ function PostsPage() {
   const items = (posts: () => Post[]) => (
     <ol>
       <For each={posts()}>
-        {(post) => <PostItem post={post} liveScore={live.scores[post.id]} signedIn={rootData().user !== null} />}
+        {(post) => (
+          <li>
+            <PostItem post={post} liveScore={live.scores[post.id]} signedIn={rootData().user !== null} />
+          </li>
+        )}
       </For>
     </ol>
   );

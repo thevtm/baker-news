@@ -3,7 +3,10 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { type AddressInfo, createServer } from "node:net";
 
+import type { Page } from "@playwright/test";
+
 import { createChannels, natsUrl } from "../../moleculer.config.ts";
+import CommentsService from "../../services/comments/comments.service.ts";
 import PostsService from "../../services/posts/posts.service.ts";
 import UsersService from "../../services/users/users.service.ts";
 import { startBrokerWith } from "./broker.ts";
@@ -28,7 +31,7 @@ export async function startWebApp() {
   const database = await createTestDatabase();
   const transporter = { type: "NATS", options: { url: natsUrl } } as const;
   const options = { namespace, transporter, middlewares: [createChannels()] };
-  const services = await startBrokerWith(options, database.url, PostsService, UsersService);
+  const services = await startBrokerWith(options, database.url, PostsService, UsersService, CommentsService);
 
   const port = await findFreePort();
   const url = `http://localhost:${port}`;
@@ -60,4 +63,14 @@ export async function startWebApp() {
   await services.waitForServices("web", 5_000);
 
   return { url, db: database.db, databaseUrl: database.url, services, stop };
+}
+
+/** Signs in as this user, and creates the account if it doesn't exist. */
+export async function signIn(page: Page, app: WebApp, username: string) {
+  // Waits for the scripts, which send the form
+  await page.goto(`${app.url}/sign-in`, { waitUntil: "networkidle" });
+  await page.getByLabel("Username").fill(username);
+  // Not a click, which would leave the mouse over the next page
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Sign Out" }).waitFor();
 }
