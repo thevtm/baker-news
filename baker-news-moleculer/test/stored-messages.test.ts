@@ -164,6 +164,22 @@ test("the posts service counts the replies that were sent while it was down", { 
   assert.deepEqual(await commentCounts(), [2]);
 });
 
+test("messages sent during a database outage are handled afterwards", { timeout: 30_000 }, async () => {
+  const broker = await start(PostsService);
+  const postId = await addPost(database.db);
+  await database.setOutage(true);
+  try {
+    await broker.sendToChannel("users.created", { id: 1, username: "alice" });
+    await broker.sendToChannel("comments.created", { id: 1, postId });
+    await setTimeout(2_000); // without waits between the attempts, both would have failed for good by now
+  } finally {
+    await database.setOutage(false);
+  }
+
+  await until(async () => (await knownAuthors()).length === 1 && (await commentCounts())[0] === 1);
+  assert.deepEqual(await knownAuthors(), [{ id: 1, username: "alice" }]);
+});
+
 test("a repeated message about a comment is counted once", { timeout: 15_000 }, async () => {
   const broker = await start(PostsService);
   const postId = await addPost(database.db);

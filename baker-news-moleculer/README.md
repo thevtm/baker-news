@@ -34,12 +34,13 @@ The tasks use Podman if it is installed, and Docker otherwise. If you have both 
 Other tasks (`mise tasks` lists them all):
 
 ```sh
-mise run repl          # open a REPL connected to the running services (try `nodes` or `call posts.list`)
-mise run check         # lint, check formatting, type check and run the tests
-mise run test:visual   # compare pages with their reference images
-mise run format        # format the code
-mise run services-down # stop PostgreSQL and NATS
-mise run db:reset      # delete all data in PostgreSQL and NATS, and start with an empty database
+mise run repl            # open a REPL connected to the running services (try `nodes` or `call posts.list`)
+mise run check           # lint, check formatting, type check and run the tests
+mise run test:visual     # compare pages with their reference images
+mise run format          # format the code
+mise run messages:failed # list the messages that a service could not handle
+mise run services-down   # stop PostgreSQL and NATS
+mise run db:reset        # delete all data in PostgreSQL and NATS, and start with an empty database
 ```
 
 Stop the app before you run `db:reset`. The task asks you to confirm, because you can't get the data back. Run
@@ -177,8 +178,28 @@ as well.
 
 - **Events** are not stored. A service that is down misses them. Live updates use them.
 - **Channels** store each message in JetStream until a service handles it, and retry if the handler fails.
-  After 3 failed attempts, the message moves to the `FAILED_MESSAGES` channel. Nothing reads that channel yet.
   A message can arrive more than once, so handlers must cope with repeats.
+
+### Failed messages
+
+If a service can't handle a message, for example because the database is down, it tries again after 1, 5, 15, 30, 60 and
+120 seconds. That is about 4 minutes in total. The waits are in [messages/adapter.ts](messages/adapter.ts) and apply to
+every channel.
+
+A service handles the messages of a channel in order, one at a time. While one waits for its next attempt, the later ones
+in that channel wait too. So a message that can never be handled holds up its channel for about 4 minutes.
+
+After the last attempt, the message moves to the `FAILED_MESSAGES` channel, a dead-letter queue. It stays there until you
+replay it. Fix the cause first, then send the messages to their original channels again:
+
+```sh
+mise run messages:failed       # list the failed messages, with their IDs and errors
+mise run messages:replay 3 5   # replay the messages with these IDs
+mise run messages:replay --all # replay all of them
+```
+
+Every service that listens to the channel gets a replayed message, not only the one that failed. If it fails again, it
+returns to `FAILED_MESSAGES` with a new ID.
 
 ### Repeated messages
 

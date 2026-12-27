@@ -21,7 +21,9 @@
     "format:check": "oxfmt --check",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:seed": "node db/seed.ts"
+    "db:seed": "node db/seed.ts",
+    "messages:failed": "node messages/failed.ts list",
+    "messages:replay": "node messages/failed.ts replay"
   },
   "dependencies": {
     "@moleculer/channels": "^0.3.1",

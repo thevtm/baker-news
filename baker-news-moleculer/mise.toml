@@ -99,3 +99,13 @@ run = [
   "{{vars.container_engine}} compose --profile visual down --volumes",
   { task = "db:migrate" },
 ]
+
+[tasks."messages:failed"]
+description = "List the messages that a service could not handle"
+depends = ["services-up"]
+run = "pnpm run messages:failed"
+
+[tasks."messages:replay"]
+description = "Send failed messages to their channels again (add their IDs, or --all)"
+depends = ["services-up"]
+run = "pnpm run messages:replay"
