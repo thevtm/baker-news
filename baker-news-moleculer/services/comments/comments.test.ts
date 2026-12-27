@@ -4,11 +4,11 @@ import { after, before, beforeEach, test } from "node:test";
 import { asc, sql } from "drizzle-orm";
 import { Errors, type ServiceBroker } from "moleculer";
 
-import { type ActionContext, call, type Vote } from "../services/actions.ts";
-import CommentsService from "../services/comments/comments.service.ts";
-import { commentAuthors, comments, commentsOutbox, commentVotes } from "../services/comments/schema.ts";
-import { startBroker } from "./helpers/broker.ts";
-import { createTestDatabase } from "./helpers/database.ts";
+import { startBroker } from "../../test/helpers/broker.ts";
+import { createTestDatabase } from "../../test/helpers/database.ts";
+import { type ActionContext, call, type Vote } from "../actions.ts";
+import CommentsService from "./comments.service.ts";
+import { commentAuthors, comments, commentsOutbox, commentVotes } from "./schema.ts";
 
 const POST_ID = 1;
 const OTHER_POST_ID = 2;

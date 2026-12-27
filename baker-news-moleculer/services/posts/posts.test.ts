@@ -4,11 +4,11 @@ import { after, before, beforeEach, test } from "node:test";
 import { desc, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
-import { call, type EventContext, type PostScore, type Vote } from "../services/actions.ts";
-import PostsService from "../services/posts/posts.service.ts";
-import { authors, posts, postVotes } from "../services/posts/schema.ts";
-import { addPost, startBroker } from "./helpers/broker.ts";
-import { createTestDatabase } from "./helpers/database.ts";
+import { addPost, startBroker } from "../../test/helpers/broker.ts";
+import { createTestDatabase } from "../../test/helpers/database.ts";
+import { call, type EventContext, type PostScore, type Vote } from "../actions.ts";
+import PostsService from "./posts.service.ts";
+import { authors, posts, postVotes } from "./schema.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let broker: ServiceBroker;

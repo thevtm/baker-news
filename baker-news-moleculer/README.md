@@ -153,6 +153,10 @@ mise run db:migrate  # apply it
 
 GitHub runs the same mise tasks for each pull request, in [moleculer.yml](../.github/workflows/moleculer.yml).
 
+A test of one service or file is next to the code it tests, such as `services/posts/posts.test.ts`. The `test` folder has
+the tests of the whole app, such as those that use a browser, and the helpers that all tests share. The test command
+finds every file that ends in `.test.ts`, in any folder.
+
 `mise run check` starts PostgreSQL and NATS, because the tests use them:
 
 - **Service tests** run one service, without NATS.

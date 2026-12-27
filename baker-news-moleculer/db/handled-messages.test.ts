@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 
-import { handleOnce } from "../db/handled-messages.ts";
 import { authors, postsHandledMessages } from "../services/posts/schema.ts";
-import { createTestDatabase } from "./helpers/database.ts";
+import { createTestDatabase } from "../test/helpers/database.ts";
+import { handleOnce } from "./handled-messages.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 
