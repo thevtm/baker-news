@@ -1,4 +1,4 @@
-import type { IncomingMessage } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { json } from "node:stream/consumers";
 
 import type { Plugin } from "vite";
@@ -30,14 +30,14 @@ export function brokerConsole(): Plugin {
   return {
     name: "broker-console",
     configureServer(server) {
-      server.middlewares.use("/__broker", async (request, response) => {
+      const handle = async (request: IncomingMessage, response: ServerResponse) => {
         // Any website open in the same browser can send requests to this address
         if (!isFromOwnPage(request)) {
           response.writeHead(403).end("Only for the console of the web app, on the same computer");
           return;
         }
 
-        let body: BrokerResponse;
+        let body: string;
         try {
           const { method, name, data, options } = (await json(request)) as BrokerRequest;
           if (!["call", "emit", "broadcast"].includes(method)) throw new Error(`Unknown method: ${method}`);
@@ -45,15 +45,19 @@ export function brokerConsole(): Plugin {
           const module = await server.ssrLoadModule("/src/server/broker.server.ts");
           const broker = await (module as { getBroker: typeof getBroker }).getBroker();
           // The three methods take the same arguments, but TypeScript can't call a union of them
-          body = { result: await broker[method as "call"](name, data, options) };
+          const result = await broker[method as "call"](name, data, options);
+          // Fails for some results of Moleculer's own actions, which contain themselves
+          body = JSON.stringify({ result } satisfies BrokerResponse);
         } catch (error) {
           // Also copies the details of Moleculer's errors, such as which parameter is wrong
           const { name, message } = error as Error;
-          body = { error: Object.assign({}, error, { name, message }) };
+          body = JSON.stringify({ error: Object.assign({}, error, { name, message }) } satisfies BrokerResponse);
         }
         response.setHeader("Content-Type", "application/json");
-        response.end(JSON.stringify(body));
-      });
+        response.end(body);
+      };
+      // Without the catch, an unexpected error would stop the development server
+      server.middlewares.use("/__broker", (request, response, next) => void handle(request, response).catch(next));
     },
   };
 }

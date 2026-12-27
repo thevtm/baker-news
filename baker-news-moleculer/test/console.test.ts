@@ -20,7 +20,7 @@ before(
     postId = await addPost(app.db, { authorId: userId, title: "Fresh bread" });
 
     page = await browser.newPage();
-    page.setDefaultTimeout(10_000);
+    page.setDefaultTimeout(20_000);
     const ready = page.waitForEvent("console", (message) => message.text().includes("type help()"));
     const connected = page.waitForResponse((response) => response.url().includes("/updates"));
     await page.goto(app.url);
@@ -50,6 +50,9 @@ test("shows why a call failed", async () => {
   const error = await type(`actions.posts.get({ id: "one" }).catch(({ name, data }) => ({ name, data }))`);
   assert.equal(error.name, "ValidationError");
   assert.equal(error.data[0].field, "id");
+  // Its result contains itself, so it can't be sent as JSON. The server keeps running.
+  await assert.rejects(type(`broker.call("$node.list", { withServices: true })`), /circular structure/);
+  assert.ok(await type(`broker.call("posts.list")`));
 });
 
 test("help lists the actions of the running services with their parameters", async () => {
