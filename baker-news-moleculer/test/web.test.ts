@@ -8,7 +8,7 @@ import PostsService from "../services/posts/posts.service.ts";
 import { posts, postVotes } from "../services/posts/schema.ts";
 import { users } from "../services/users/schema.ts";
 import { addPost, addUser } from "./helpers/broker.ts";
-import { startWebApp, type WebApp } from "./helpers/web.ts";
+import { signIn, startWebApp, type WebApp } from "./helpers/web.ts";
 
 // Uses the built web app in a real browser
 let app: WebApp;
@@ -67,16 +67,9 @@ const setHidden = (hidden: boolean) =>
     document.dispatchEvent(new Event("visibilitychange"));
   }, hidden);
 
-async function signIn(username: string) {
-  // Waits for the scripts, which send the form
-  await page.goto(`${app.url}/sign-in`, { waitUntil: "networkidle" });
-  await page.getByLabel("Username").fill(username);
-  await page.getByRole("button", { name: "Submit" }).click();
-}
-
 test("sign in, vote, remove the vote and sign out", async () => {
   await addPost(app.db, { authorId, title: "Fresh bread", score: 4 });
-  await signIn("alice");
+  await signIn(page, app, "alice");
   await page.getByText("alice", { exact: true }).waitFor();
 
   await voteUp("Fresh bread").click();
@@ -98,8 +91,7 @@ test("sign in, vote, remove the vote and sign out", async () => {
 test("a vote updates the score in other browsers, and the posts keep their place", async () => {
   await addPost(app.db, { authorId, title: "Fresh bread", score: 2 });
   const id = await addPost(app.db, { authorId, title: "Old bread", score: 1 });
-  await signIn("alice");
-  await page.getByText("alice", { exact: true }).waitFor();
+  await signIn(page, app, "alice");
 
   const otherPage = await browser.newPage();
   await otherPage.goto(app.url, { waitUntil: "networkidle" });
@@ -173,13 +165,16 @@ test("voting while signed out leads to the sign-in page", async () => {
 });
 
 test("explains which usernames are allowed", async () => {
-  await signIn("a b");
+  // Not the shared signIn, which waits until the user is signed in
+  await page.goto(`${app.url}/sign-in`, { waitUntil: "networkidle" });
+  await page.getByLabel("Username").fill("a b");
+  await page.getByRole("button", { name: "Submit" }).click();
   await page.getByRole("alert").getByText("Use 3 to 32 letters").waitFor();
   assert.equal(page.url(), `${app.url}/sign-in`);
 });
 
 async function openSubmitPage() {
-  await signIn("alice");
+  await signIn(page, app, "alice");
   await page.getByRole("link", { name: "Submit" }).click();
   await page.getByRole("heading", { name: "Submit a post" }).waitFor();
 }
@@ -264,8 +259,7 @@ test("someone who leaves the submit page while the post is being saved stays whe
 
 test("the header fits on a phone with the longest username", async () => {
   await page.setViewportSize({ width: 375, height: 600 });
-  await signIn("w".repeat(32));
-  await page.getByRole("button", { name: "Sign Out" }).waitFor();
+  await signIn(page, app, "w".repeat(32));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
 });
 
