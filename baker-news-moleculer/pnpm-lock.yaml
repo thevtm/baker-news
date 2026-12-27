@@ -13,7 +13,7 @@ importers:
         version: 0.3.1(moleculer@0.15.2(debug@4.4.3(supports-color@5.5.0))(nats@2.29.3))
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+        version: 0.45.4(@electric-sql/pglite@0.2.17)(@types/pg@8.23.1)(pg@8.23.1)
       moleculer:
         specifier: ^0.15.2
         version: 0.15.2(debug@4.4.3(supports-color@5.5.0))(nats@2.29.3)
@@ -30,6 +30,9 @@ importers:
       '@faker-js/faker':
         specifier: ^10.6.0
         version: 10.6.0
+      '@moleculer/lab':
+        specifier: ^1.0.0
+        version: 1.0.0(moleculer@0.15.2(debug@4.4.3(supports-color@5.5.0))(nats@2.29.3))
       '@playwright/test':
         specifier: 1.63.0
         version: 1.63.0
@@ -177,6 +180,9 @@ packages:
 
   '@drizzle-team/brocli@0.10.2':
     resolution: {integrity: sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w==}
+
+  '@electric-sql/pglite@0.2.17':
+    resolution: {integrity: sha512-qEpKRT2oUaWDH6tjRxLHjdzMqRUGYDnGZlKrnL4dJ77JVMcP2Hpo3NYnOSPKdZdeec57B6QPprCUFg0picx5Pw==}
 
   '@emnapi/core@1.11.3':
     resolution: {integrity: sha512-zLpS5asjEb7lq8jYLq37N6XKaE41DIexlY1rF/z4/tIl3wo13Sqm28fRyfIsKZD+NZ8mM5RoKkpW/rBcuoSZSg==}
@@ -652,6 +658,12 @@ packages:
     resolution: {integrity: sha512-3RQHgEtvL1Frl/d1cSreo7qhJ3Gk1OdNUai/CtZ8G+wYeRQnJih3s9xJ9/kgYekPQRdwgh0HXRPqMlzWGwivIQ==}
     engines: {node: ^20.19.0 || ^22.13.0 || ^23.5.0 || >=24.0.0, npm: '>=10'}
 
+  '@hono/node-server@1.19.20':
+    resolution: {integrity: sha512-b9Pd/OQ0/jmr0G1ai8plJ2DIYopm+7sKq6c5SVw7prr70dTObLso9lPIstkZuz3FXT4U4bD82bYY6/pwfIUsng==}
+    engines: {node: '>=18.14.1'}
+    peerDependencies:
+      hono: ^4
+
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
 
@@ -673,6 +685,11 @@ packages:
     engines: {node: '>= 22.x.x'}
     peerDependencies:
       moleculer: ^0.14.12 || ^0.15.0
+
+  '@moleculer/lab@1.0.0':
+    resolution: {integrity: sha512-/7iDf9f4/KP7REk8hTmd3nhtikaIBXYTJfrDF2508JALtSpasNPEUuxxdpgF5CBEs9Zn0bmZzDeLGnQtsRy9AQ==}
+    peerDependencies:
+      moleculer: '>=0.14.0'
 
   '@napi-rs/wasm-runtime@1.2.7':
     resolution: {integrity: sha512-zJccwplOAbgfZju95IUHazLnx9RAPtPN2YGJXI6UbrgeaR9QfPjGrQL6ERkSAtnVCA4Q+83ApGyaX5zdpCaKkQ==}
@@ -2181,6 +2198,10 @@ packages:
     resolution: {integrity: sha512-sKJf1+ceQBr4SMkvQnBDNDtf4TXpVhVGateu0t918bl30FnbE2m4vNLX+VWe/dpjlb+HugGYzW7uQXH98HPEYw==}
     engines: {node: '>=4'}
 
+  hono@4.13.28:
+    resolution: {integrity: sha512-LasKPaq2ZPkVTAOZj374th7lD1UXJx3Pl6dBmGzMi1KAoLd9JIiRABP8mlA3oKKF5JQmVD3EtBMUjVY6CtCwtw==}
+    engines: {node: '>=16.9.0'}
+
   ipaddr.js@2.5.0:
     resolution: {integrity: sha512-aq+t5NAc+cS6rZQQVWC2x98CPqGtKKTMDd4Gaodv0wShnItdKg/51djkGJ1hqH+Oy0ivDftCbSLCQob8zso01w==}
     engines: {node: '>= 10'}
@@ -2893,6 +2914,9 @@ packages:
     resolution: {integrity: sha512-tVpsJW7DdjecAiFpbIB1e3qxIQsE6NoPc5/eTdrbbIC4h0LVsWhnoa3g+m2HclBIujHzsxZ4VJVA+GUuc2/LBw==}
     engines: {node: '>=12'}
 
+  zod@3.25.76:
+    resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
+
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
@@ -3010,6 +3034,8 @@ snapshots:
       '@babel/helper-validator-identifier': 7.29.20
 
   '@drizzle-team/brocli@0.10.2': {}
+
+  '@electric-sql/pglite@0.2.17': {}
 
   '@emnapi/core@1.11.3':
     dependencies:
@@ -3277,6 +3303,10 @@ snapshots:
 
   '@faker-js/faker@10.6.0': {}
 
+  '@hono/node-server@1.19.20(hono@4.13.28)':
+    dependencies:
+      hono: 4.13.28
+
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
@@ -3301,6 +3331,18 @@ snapshots:
       lodash: 4.18.1
       moleculer: 0.15.2(debug@4.4.3(supports-color@5.5.0))(nats@2.29.3)
       semver: 7.8.6
+
+  '@moleculer/lab@1.0.0(moleculer@0.15.2(debug@4.4.3(supports-color@5.5.0))(nats@2.29.3))':
+    dependencies:
+      '@electric-sql/pglite': 0.2.17
+      '@hono/node-server': 1.19.20(hono@4.13.28)
+      hono: 4.13.28
+      kleur: 4.1.5
+      moleculer: 0.15.2(debug@4.4.3(supports-color@5.5.0))(nats@2.29.3)
+      pg: 8.23.1
+      zod: 3.25.76
+    transitivePeerDependencies:
+      - pg-native
 
   '@napi-rs/wasm-runtime@1.2.7(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)':
     dependencies:
@@ -4271,8 +4313,9 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.23.16
 
-  drizzle-orm@0.45.4(@types/pg@8.23.1)(pg@8.23.1):
+  drizzle-orm@0.45.4(@electric-sql/pglite@0.2.17)(@types/pg@8.23.1)(pg@8.23.1):
     optionalDependencies:
+      '@electric-sql/pglite': 0.2.17
       '@types/pg': 8.23.1
       pg: 8.23.1
 
@@ -4495,6 +4538,8 @@ snapshots:
   graceful-fs@4.2.12: {}
 
   has-flag@3.0.0: {}
+
+  hono@4.13.28: {}
 
   ipaddr.js@2.5.0: {}
 
@@ -5100,5 +5145,7 @@ snapshots:
   yaml@2.9.1: {}
 
   yargs-parser@21.1.1: {}
+
+  zod@3.25.76: {}
 
   zod@4.6.7: {}

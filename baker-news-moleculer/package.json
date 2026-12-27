@@ -13,6 +13,7 @@
     "start:services": "pnpm run runner services",
     "start:web": "pnpm --filter ./web run start",
     "repl": "pnpm run runner --repl",
+    "lab": "pnpm run runner lab/lab.service.ts",
     "typecheck": "tsc && tsc -p web",
     "test": "pnpm run build && node --test \"**/*.test.ts\"",
     "test:visual": "pnpm run build && playwright test",
@@ -36,6 +37,7 @@
   },
   "devDependencies": {
     "@faker-js/faker": "^10.6.0",
+    "@moleculer/lab": "^1.0.0",
     "@playwright/test": "1.63.0",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",

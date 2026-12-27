@@ -36,6 +36,7 @@ Other tasks (`mise tasks` lists them all):
 
 ```sh
 mise run repl            # open a REPL connected to the running services (try `nodes` or `call posts.list`)
+mise run lab             # the same in a web page, at http://localhost:3210
 mise run check           # lint, check formatting, type check, look for dead code and run the tests
 mise run test:visual     # compare pages with their reference images
 mise run format          # format the code
@@ -47,6 +48,19 @@ mise run db:reset        # delete all data in PostgreSQL and NATS, and start wit
 Stop the app before you run `db:reset`. The task asks you to confirm, because you can't get the data back. Run
 `mise run db:seed` afterwards if you want sample data. Then sign out in your browser and sign in again: user IDs start
 again from 1, so your old session could belong to another user. The task doesn't run while `DATABASE_URL` is set.
+
+### Moleculer Laboratory
+
+`mise run lab` starts [Moleculer Laboratory](https://github.com/moleculerjs/laboratory), a web page that shows the nodes,
+services and actions, and can call actions and send events. Start the app with `mise run dev` first, in another terminal.
+Then open <http://localhost:3210>.
+
+To call an action as a signed-in user, open "Advanced options" and set the metadata to `{ "user": { "id": 1 } }`, with
+the ID of any user.
+
+The page has no sign-in and can act as any user, so it is only for development. It accepts connections only from your own
+computer, and refuses requests from other websites. `pnpm run start` doesn't start it. The metrics, tracing and logs
+pages stay empty, because the services don't send that data.
 
 ### Run services in separate processes
 
@@ -73,8 +87,9 @@ SESSION_SECRET=<a long random value> pnpm run start
 | Web app         | <http://localhost:3000/> |
 | NATS            | `localhost:4222`         |
 | NATS monitoring | <http://localhost:8222/> |
+| Laboratory      | <http://localhost:3210/> |
 
-Set `PORT`, `NATS_URL` or `DATABASE_URL` to use other addresses.
+Set `PORT`, `LAB_PORT`, `NATS_URL` or `DATABASE_URL` to use other addresses.
 
 PostgreSQL uses the same port as in the other Baker News projects, so stop theirs first.
 

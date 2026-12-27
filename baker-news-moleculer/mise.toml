@@ -38,6 +38,11 @@ description = "Open a Moleculer REPL connected to the running services"
 raw = true
 run = "pnpm run repl"
 
+[tasks.lab]
+description = "Run Moleculer Laboratory, a web page to see and call the running services"
+depends = ["services-up"]
+run = "pnpm run lab"
+
 [tasks.check]
 description = "Lint, check formatting, type check, look for dead code and run the tests"
 run = [{ task = "lint" }, { task = "format:check" }, { task = "typecheck" }, { task = "dead-code" }, { task = "test" }]
