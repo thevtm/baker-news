@@ -1,19 +1,31 @@
 import { Errors, ServiceBroker } from "moleculer";
 
 import config from "../../../moleculer.config.ts";
-import { type Actions, type ActionResult, call } from "../../../services/actions.ts";
+import { type Actions, type ActionResult, call, type EventContext, type PostScore } from "../../../services/actions.ts";
 import { getSession } from "./cookies.server.ts";
+
+type ScoreListener = (score: PostScore) => void;
+
+// Kept outside this module, because Vite loads the module again after each change in development
+const shared = globalThis as { webBroker?: Promise<ServiceBroker>; scoreListeners?: Set<ScoreListener> };
+const scoreListeners = (shared.scoreListeners ??= new Set());
 
 async function startBroker() {
   const broker = new ServiceBroker(config);
+  // Moleculer delivers events to services only
+  broker.createService({
+    name: "web",
+    events: {
+      "posts.scoreChanged"(ctx: EventContext<"posts.scoreChanged">) {
+        for (const listener of scoreListeners) listener(ctx.params);
+      },
+    },
+  });
   await broker.start();
   // `mise run dev` starts the services at the same time as this server. A call to a missing service fails by itself.
   await broker.waitForServices(["users", "posts"], 10_000).catch(() => {});
   return broker;
 }
-
-// Kept outside this module, because Vite loads the module again after each change in development
-const shared = globalThis as { webBroker?: Promise<ServiceBroker> };
 
 /** Joins the Moleculer network as a node at the first call, and stays connected. */
 function getBroker() {
@@ -35,4 +47,10 @@ export async function callService<Name extends keyof Actions>(
     broker.logger.error(`The call to ${name} failed:`, error);
     throw new Error("Something went wrong");
   }
+}
+
+/** Calls the listener for each score that changes, once the server has called a service. Returns how to stop it. */
+export function onScoreChange(listener: ScoreListener) {
+  scoreListeners.add(listener);
+  return () => void scoreListeners.delete(listener);
 }

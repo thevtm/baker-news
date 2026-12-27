@@ -1,14 +1,16 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
 
 import { DatabaseMixin, type DatabaseSettings, type DatabaseVars } from "../../db/mixin.ts";
-import { type ActionContext, type ActionResult, call } from "../actions.ts";
+import { type ActionContext, type ActionResult, broadcast, call } from "../actions.ts";
 import { posts, postVotes } from "./schema.ts";
 
 const PAGE_SIZE = 30;
 const MAX_INTEGER = 2 ** 31 - 1; // of a PostgreSQL integer
 
 const voteValues = { up: 1, none: 0, down: -1 };
+
+const scoreColumns = { id: posts.id, score: posts.score, scoreVersion: posts.scoreVersion };
 
 /** Posts and the votes on them. */
 const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
@@ -51,6 +53,21 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
       },
     },
 
+    /** Returns the current scores of posts, in any order. Skips IDs that don't exist */
+    getScores: {
+      params: {
+        ids: {
+          type: "array",
+          min: 1,
+          max: PAGE_SIZE,
+          items: { type: "number", integer: true, min: 1, max: MAX_INTEGER },
+        },
+      },
+      handler(ctx: ActionContext<"posts.getScores">): ActionResult<"posts.getScores"> {
+        return this.db.select(scoreColumns).from(posts).where(inArray(posts.id, ctx.params.ids));
+      },
+    },
+
     /** Votes "up" or "down", or removes the vote with "none" */
     vote: {
       params: {
@@ -62,15 +79,15 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
         const { user } = ctx.meta;
         if (!user) throw new Errors.MoleculerClientError("Sign in to vote", 401, "NOT_SIGNED_IN");
 
-        return this.db.transaction(async (tx) => {
+        const { changed, ...result } = await this.db.transaction(async (tx) => {
           // Lock the post, so that votes sent at the same time are counted one after the other
-          const [post] = await tx.select({ score: posts.score }).from(posts).where(eq(posts.id, id)).for("update");
+          const [post] = await tx.select(scoreColumns).from(posts).where(eq(posts.id, id)).for("update");
           if (!post) throw new Errors.MoleculerClientError("Post not found", 404, "POST_NOT_FOUND");
 
           const thisVote = and(eq(postVotes.postId, id), eq(postVotes.userId, user.id));
           const [previous] = await tx.select({ type: postVotes.type }).from(postVotes).where(thisVote);
           const previousVote = previous?.type ?? "none";
-          if (vote === previousVote) return { id, score: post.score, vote };
+          if (vote === previousVote) return { ...post, vote, changed: false };
 
           if (vote === "none") {
             await tx.delete(postVotes).where(thisVote);
@@ -81,9 +98,17 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
           }
 
           const score = post.score + voteValues[vote] - voteValues[previousVote];
-          await tx.update(posts).set({ score }).where(eq(posts.id, id));
-          return { id, score, vote };
+          const scoreVersion = post.scoreVersion + 1;
+          await tx.update(posts).set({ score, scoreVersion }).where(eq(posts.id, id));
+          return { id, score, scoreVersion, vote, changed: true };
         });
+
+        // After the transaction, so that nobody sees a score that could still be rolled back
+        if (changed) {
+          const { score, scoreVersion } = result;
+          await broadcast(ctx, "posts.scoreChanged", { id, score, scoreVersion });
+        }
+        return result;
       },
     },
   },

@@ -15,6 +15,8 @@ export const posts = postsSchema.table(
     authorId: integer("author_id").notNull(),
     // Up votes minus down votes. Changes in the same transaction as the vote.
     score: integer().notNull().default(0),
+    // Goes up by 1 with every change of the score, so that the newest of two scores is known.
+    scoreVersion: integer("score_version").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   // The order of the post list. PostgreSQL uses the index only if it sorts nulls the same way as the query,

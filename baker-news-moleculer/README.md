@@ -2,7 +2,7 @@
 
 A Hacker News clone built to learn microservices with [Moleculer](https://moleculer.services/).
 
-**Status**: work in progress. You can sign in, list posts and vote on them. You can't submit posts or comment yet.
+**Status**: work in progress. You can sign in, list posts, vote on them and see their scores change live. You can't submit posts or comment yet.
 
 ## Overview
 
@@ -94,6 +94,25 @@ TanStack Start's support for Solid 2 is still a release candidate, so those vers
 Anyone can list posts, but only signed-in users can vote. There are no passwords, so anyone who knows a username can sign
 in with it. The session cookie is signed, which stops people from changing it to become another user.
 
+### Live scores
+
+When someone votes, the post list shows the new score on every open page. The posts keep their place until you reload.
+
+1. The `posts` service saves the vote and broadcasts the event `posts.scoreChanged` with the full score.
+2. Each web server passes it on to the pages that show the post, through `/scores`, a stream of
+   [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events).
+3. The page updates the number.
+
+Events can get lost or arrive in the wrong order. Two things make pages end up with the latest score:
+
+- Each post has a `scoreVersion`, which goes up by 1 with every change. A page ignores a score with a lower version than
+  the one it shows.
+- Each connection starts with the current scores. A page disconnects while it is hidden, and connects again when it is
+  visible or when the connection breaks.
+
+If the web server itself misses an event, the page shows the old score until the next vote on that post or the next
+connection.
+
 ## Database
 
 There is one database, with a separate PostgreSQL schema for each service. A service reads and writes only its own
@@ -138,7 +157,7 @@ as well.
 
 ## Events or channels?
 
-- **Events** are not stored. A service that is down misses them.
+- **Events** are not stored. A service that is down misses them. Live scores use them.
 - **Channels** store each message in JetStream until a service handles it, and retry if the handler fails.
   After 3 failed attempts, the message moves to the `FAILED_MESSAGES` channel.
   A message can arrive more than once, so handlers must cope with repeats.
@@ -151,5 +170,7 @@ as well.
    Call them with the `call` helper from that file, so that TypeScript checks the names and inputs.
 3. To use an action in the web app, add a server function that calls it to
    [web/src/server/functions.ts](web/src/server/functions.ts).
-4. If it stores data, define its tables in `services/<name>/schema.ts` and add `DatabaseMixin`
+4. If it sends events, add their data to `Events` in [services/actions.ts](services/actions.ts), and send them with the
+   `broadcast` helper.
+5. If it stores data, define its tables in `services/<name>/schema.ts` and add `DatabaseMixin`
    from [db/mixin.ts](db/mixin.ts), which provides `this.db`.

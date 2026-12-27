@@ -2,11 +2,15 @@ import type { CallingOptions, Context } from "moleculer";
 
 export type User = { id: number; username: string };
 export type Vote = "up" | "down" | "none";
-export type Post = {
+export type PostScore = {
   id: number;
+  score: number;
+  /** Messages can arrive in another order than the votes. The score with the highest version is the newest. */
+  scoreVersion: number;
+};
+export type Post = PostScore & {
   title: string;
   url: string;
-  score: number;
   /** An ISO 8601 date. A Date would turn into one between processes, because messages are JSON. */
   createdAt: string;
   author: User;
@@ -20,9 +24,16 @@ export type Post = {
  */
 export interface Actions {
   "posts.list": { params: { page?: number }; result: { posts: Post[]; page: number; hasMore: boolean } };
-  "posts.vote": { params: { id: number; vote: Vote }; result: { id: number; score: number; vote: Vote } };
+  "posts.getScores": { params: { ids: number[] }; result: PostScore[] };
+  "posts.vote": { params: { id: number; vote: Vote }; result: PostScore & { vote: Vote } };
   "users.getMany": { params: { ids: number[] }; result: User[] };
   "users.signIn": { params: { username: string }; result: User };
+}
+
+/** The data of every event that this project defines. Send them with `broadcast`, so that TypeScript checks them. */
+export interface Events {
+  /** A vote changed the score of a post. */
+  "posts.scoreChanged": PostScore;
 }
 
 /** Data that travels with a request through every service it reaches. */
@@ -33,6 +44,8 @@ export type Meta = {
 
 export type ActionContext<Name extends keyof Actions> = Context<Actions[Name]["params"], Meta>;
 export type ActionResult<Name extends keyof Actions> = Promise<Actions[Name]["result"]>;
+
+export type EventContext<Name extends keyof Events> = Context<Events[Name], Meta>;
 
 type Caller = {
   call<Result, Params>(name: string, params: Params, options?: CallingOptions): Promise<Result>;
@@ -46,4 +59,11 @@ export function call<Name extends keyof Actions>(
   options?: CallingOptions & { meta?: Meta },
 ): ActionResult<Name> {
   return caller.call<Actions[Name]["result"], Actions[Name]["params"]>(name, params, options);
+}
+
+type Broadcaster = { broadcast(name: string, data: unknown): Promise<unknown> };
+
+/** Sends an event to every node that listens to it, through a context or a broker. Does not fail if it can't be sent. */
+export async function broadcast<Name extends keyof Events>(broadcaster: Broadcaster, name: Name, data: Events[Name]) {
+  await broadcaster.broadcast(name, data);
 }
