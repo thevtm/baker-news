@@ -39,7 +39,12 @@ mise run check         # lint, check formatting, type check and run the tests
 mise run test:visual   # compare pages with their reference images
 mise run format        # format the code
 mise run services-down # stop PostgreSQL and NATS
+mise run db:reset      # delete all data in PostgreSQL and NATS, and start with an empty database
 ```
+
+Stop the app before you run `db:reset`. The task asks you to confirm, because you can't get the data back. Run
+`mise run db:seed` afterwards if you want sample data. Then sign out in your browser and sign in again: user IDs start
+again from 1, so your old session could belong to another user. The task doesn't run while `DATABASE_URL` is set.
 
 ### Run services in separate processes
 
