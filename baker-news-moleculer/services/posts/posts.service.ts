@@ -7,10 +7,29 @@ import { posts, postVotes } from "./schema.ts";
 
 const PAGE_SIZE = 30;
 const MAX_INTEGER = 2 ** 31 - 1; // of a PostgreSQL integer
+const MAX_URL_LENGTH = 2048; // of the column
 
 const voteValues = { up: 1, none: 0, down: -1 };
 
 const scoreColumns = { id: posts.id, score: posts.score, scoreVersion: posts.scoreVersion };
+
+/**
+ * Checks a link and returns it as the URL parser writes it, so that the saved link is exactly the one that was checked.
+ * The page shows it as a link, so other kinds, such as "javascript:", must not get in.
+ */
+function checkUrl(value: unknown, errors: { type: string; expected?: unknown; actual: unknown }[]) {
+  if (typeof value !== "string") return value; // the "string" type reports this
+  const url = URL.parse(value);
+  if (!url || !["http:", "https:"].includes(url.protocol)) {
+    errors.push({ type: "url", actual: value });
+    return value;
+  }
+  // The parser can make a link longer, because it encodes some characters
+  if (url.href.length > MAX_URL_LENGTH) {
+    errors.push({ type: "stringMax", expected: MAX_URL_LENGTH, actual: url.href.length });
+  }
+  return url.href;
+}
 
 /** Posts and the votes on them. */
 const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
@@ -65,6 +84,25 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
       },
       handler(ctx: ActionContext<"posts.getScores">): ActionResult<"posts.getScores"> {
         return this.db.select(scoreColumns).from(posts).where(inArray(posts.id, ctx.params.ids));
+      },
+    },
+
+    /** Creates a post by the signed-in user and returns its ID. Several posts can have the same title or link */
+    create: {
+      params: {
+        title: { type: "string", trim: true, min: 5, max: 255 },
+        url: { type: "string", custom: checkUrl },
+      },
+      async handler(ctx: ActionContext<"posts.create">): ActionResult<"posts.create"> {
+        const { title, url } = ctx.params;
+        const { user } = ctx.meta;
+        if (!user) throw new Errors.MoleculerClientError("Sign in to submit a post", 401, "NOT_SIGNED_IN");
+
+        const [post] = await this.db
+          .insert(posts)
+          .values({ title, url, authorId: user.id })
+          .returning({ id: posts.id });
+        return post!;
       },
     },
 

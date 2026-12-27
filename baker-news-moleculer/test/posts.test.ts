@@ -39,6 +39,8 @@ beforeEach(async () => {
 const as = (userId: number) => ({ meta: { user: { id: userId } } });
 const list = (page?: number, userId?: number) => call(broker, "posts.list", { page }, userId ? as(userId) : {});
 const vote = (id: number, type: Vote, userId = 1) => call(broker, "posts.vote", { id, vote: type }, as(userId));
+const create = (title: string, url = "https://example.com", userId = 1) =>
+  call(broker, "posts.create", { title, url }, as(userId));
 
 test("lists the highest score first, then the newest", async () => {
   const older = await addPost(database.db, { score: 1, createdAt: new Date("2026-01-01") });
@@ -209,6 +211,92 @@ test("voting needs a signed-in user", async () => {
 
 test("voting on a missing post fails", async () => {
   await assert.rejects(vote(2 ** 31 - 1, "up"), { code: 404, type: "POST_NOT_FOUND" });
+});
+
+test("creates a post by the signed-in user", async () => {
+  const before = Date.now();
+  const { id } = await create("  Ação: what's new? ", " https://example.com/a?b=c#d ", 7);
+
+  const { posts } = await list();
+  assert.equal(posts.length, 1);
+  const { createdAt, ...post } = posts[0]!;
+  assert.deepEqual(post, {
+    id,
+    title: "Ação: what's new?",
+    url: "https://example.com/a?b=c#d",
+    author: { id: 7, username: "user-7" },
+    score: 0,
+    scoreVersion: 0,
+    vote: "none",
+  });
+  assert.ok(Math.abs(Date.parse(createdAt) - before) < 60_000, createdAt);
+});
+
+test("saves links the way the URL parser writes them", async () => {
+  const links = [
+    ["HTTPS://Example.com", "https://example.com/"],
+    ["https:example.com", "https://example.com/"], // a browser would read this as a path on our own site
+    ["https://example.com/a b\u0000c", "https://example.com/a%20b%00c"],
+    ["https://example.com/caf\u00e9", "https://example.com/caf%C3%A9"],
+  ] as const;
+  for (const [link, saved] of links) {
+    const { id } = await create("A post", link);
+    const post = (await list()).posts.find((post) => post.id === id);
+    assert.equal(post?.url, saved);
+  }
+});
+
+test("ignores an author sent as input", async () => {
+  const params = { title: "A post", url: "https://example.com", authorId: 8, score: 100 };
+  await broker.call("posts.create", params, as(7));
+  const [post] = (await list()).posts;
+  assert.deepEqual([post?.author.id, post?.score], [7, 0]);
+});
+
+test("two posts can have the same title and link", async () => {
+  const first = await create("Same title");
+  const second = await create("Same title");
+  assert.notEqual(first.id, second.id);
+  assert.equal((await list()).posts.length, 2);
+});
+
+test("creating a post needs a signed-in user", async () => {
+  const params = { title: "A post", url: "https://example.com" };
+  await assert.rejects(call(broker, "posts.create", params), { code: 401, type: "NOT_SIGNED_IN" });
+  assert.equal((await list()).posts.length, 0);
+});
+
+test("checks the title and link of a new post", async () => {
+  const longestUrl = "https://example.com/".padEnd(2048, "a");
+  await create("a".repeat(5));
+  await create("a".repeat(255), longestUrl);
+  await create("A post", "HTTP://localhost:3000");
+
+  const invalidPosts = [
+    { title: "a".repeat(4) },
+    { title: "  aaaa  " },
+    { title: "a".repeat(256) },
+    { title: 12345 },
+    { title: undefined },
+    { url: `${longestUrl}a` },
+    { url: "" },
+    { url: "example.com" },
+    { url: "https://" },
+    { url: "https://exa mple.com" },
+    { url: `https://example.com/${"é".repeat(1000)}` }, // too long once encoded
+    { url: "https://example.com:port" },
+    { url: "ftp://example.com" },
+    { url: "javascript:alert(1)//https://example.com" },
+    { url: " java\nscript:alert(1)" },
+    { url: "data:text/html,hello" },
+    { url: 1 },
+    { url: undefined },
+  ];
+  for (const invalid of invalidPosts) {
+    const params = { title: "A post", url: "https://example.com", ...invalid };
+    await assert.rejects(broker.call("posts.create", params, as(1)), { code: 422 }, JSON.stringify(invalid));
+  }
+  assert.equal((await list()).posts.length, 3);
 });
 
 test("rejects invalid input", async () => {

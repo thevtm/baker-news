@@ -25,6 +25,7 @@ export type Post = PostScore & {
 export interface Actions {
   "posts.list": { params: { page?: number }; result: { posts: Post[]; page: number; hasMore: boolean } };
   "posts.getScores": { params: { ids: number[] }; result: PostScore[] };
+  "posts.create": { params: { title: string; url: string }; result: { id: number } };
   "posts.vote": { params: { id: number; vote: Vote }; result: PostScore & { vote: Vote } };
   "users.getMany": { params: { ids: number[] }; result: User[] };
   "users.signIn": { params: { username: string }; result: User };
