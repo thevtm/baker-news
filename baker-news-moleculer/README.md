@@ -190,10 +190,10 @@ as well.
 
 `mise run dead-code` looks for unused files, exports and dependencies with [Knip](https://knip.dev/). `mise run check` and
 GitHub run it too. If it reports something that is used in a way Knip can't see, add it to [knip.jsonc](knip.jsonc) with
-the reason. The check also fails if an exception there is no longer needed.
+the reason. The check also fails if an ignored dependency or command there no longer needs to be ignored.
 
-Knip can't see three things: actions that nobody calls, unused exports in the `schema.ts` files, and code that only tests
-use.
+Knip doesn't report everything. It misses actions that nobody calls, code that only tests use, and unused exports in the
+`schema.ts` files, the config files and the scripts that `package.json` runs, such as `db/seed.ts`.
 
 ## Events or channels?
 
