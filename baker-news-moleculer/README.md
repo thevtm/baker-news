@@ -158,8 +158,8 @@ See [test/helpers/database.ts](test/helpers/database.ts).
 
 ### Visual tests
 
-`mise run test:visual` takes screenshots of the main page and compares them with the reference images in
-[test/visual/screenshots](test/visual/screenshots).
+`mise run test:visual` takes screenshots of the main page, also after live updates, and compares them with the reference
+images in [test/visual/screenshots](test/visual/screenshots).
 
 If a test fails, run `pnpm exec playwright show-report` to see what changed. On GitHub, the same report is in the
 `visual-test-report` artifact of the run. If the change is intended, replace the reference images and commit them:
