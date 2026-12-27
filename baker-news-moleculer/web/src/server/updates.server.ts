@@ -1,9 +1,9 @@
-import type { Events } from "../../../services/actions.ts";
+import type { PostScore } from "../../../services/actions.ts";
 import { callService, onEvent } from "./broker.server.ts";
 
 /**
- * Streams updates as Server-Sent Events: first the current scores of the posts and the ID of the newest post, then each
- * change. The browser gets them under the same names as the events between services.
+ * Streams the scores of posts as Server-Sent Events: first the current scores, then each change. The browser gets them
+ * under the same name as the event between services.
  */
 export function streamUpdates(ids: number[]) {
   const encoder = new TextEncoder();
@@ -11,27 +11,16 @@ export function streamUpdates(ids: number[]) {
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      function send<Name extends keyof Events>(name: Name, data: Events[Name]) {
-        controller.enqueue(encoder.encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`));
-      }
+      const send = (score: PostScore) =>
+        controller.enqueue(encoder.encode(`event: posts.scoreChanged\ndata: ${JSON.stringify(score)}\n\n`));
       // A comment, which starts the response. If it failed before that, browsers would retry several times at once.
       controller.enqueue(encoder.encode(": connected\n\n"));
-      // Listens before it reads the current state, so that no change is missed in between
-      const stopScores = onEvent("posts.scoreChanged", (score) => {
-        if (ids.includes(score.id)) send("posts.scoreChanged", score);
+      // Listens before it reads the current scores, so that no change is missed in between
+      stop = onEvent("posts.scoreChanged", (score) => {
+        if (ids.includes(score.id)) send(score);
       });
-      const stopPosts = onEvent("posts.created", (post) => send("posts.created", post));
-      stop = () => {
-        stopScores();
-        stopPosts();
-      };
       try {
-        const [scores, latestId] = await Promise.all([
-          ids.length > 0 ? callService("posts.getScores", { ids }) : [],
-          callService("posts.getLatestId", {}),
-        ]);
-        for (const score of scores) send("posts.scoreChanged", score);
-        send("posts.created", { id: latestId });
+        for (const score of await callService("posts.getScores", { ids })) send(score);
       } catch (error) {
         // Ends the response. The browser then connects again after a few seconds.
         stop();

@@ -1,6 +1,6 @@
 import { setTimeout } from "node:timers/promises";
 
-import { and, desc, eq, gt, inArray, max, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
 
 import { handleOnce } from "../../db/handled-messages.ts";
@@ -54,12 +54,6 @@ function toPost({ post, username, vote }: Awaited<ReturnType<typeof selectPosts>
   };
 }
 
-/** Returns the ID of the newest post, or 0 if there are no posts. */
-async function getLatestId(db: Database) {
-  const [row] = await db.select({ id: max(posts.id) }).from(posts);
-  return row?.id ?? 0;
-}
-
 type PostsSettings = DatabaseSettings & { countCheckInterval: number };
 type PostsVars = DatabaseVars & {
   countChecksStop: AbortController;
@@ -102,20 +96,15 @@ const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
       async handler(ctx: ActionContext<"posts.list">): ActionResult<"posts.list"> {
         const { page = 1 } = ctx.params;
 
-        // Before the list, so that a post created in between counts as new instead of going unnoticed
-        const latestId = await getLatestId(this.db);
         const rows = await selectPosts(this.db, ctx.meta.user)
           .orderBy(desc(posts.score), desc(posts.createdAt), desc(posts.id))
           .limit(PAGE_SIZE + 1) // one more, to know if there is a next page
           .offset((page - 1) * PAGE_SIZE);
 
-        const listed = rows.slice(0, PAGE_SIZE).map(toPost);
         return {
-          posts: listed,
+          posts: rows.slice(0, PAGE_SIZE).map(toPost),
           page,
           hasMore: rows.length > PAGE_SIZE,
-          // A post created in between can be in the list already, and is then not new
-          latestId: Math.max(latestId, ...listed.map((post) => post.id)),
         };
       },
     },
@@ -132,32 +121,13 @@ const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
       },
     },
 
-    /** Lists the posts created after another one, newest first. Leaves out the oldest ones if they don't fit on a page */
-    listNew: {
-      params: {
-        afterId: { type: "number", integer: true, min: 0, max: MAX_INTEGER },
-      },
-      async handler(ctx: ActionContext<"posts.listNew">): ActionResult<"posts.listNew"> {
-        const rows = await selectPosts(this.db, ctx.meta.user)
-          .where(gt(posts.id, ctx.params.afterId))
-          .orderBy(desc(posts.id))
-          .limit(PAGE_SIZE);
-        return rows.map(toPost);
-      },
-    },
-
-    /** Returns the ID of the newest post, or 0 if there are no posts */
-    getLatestId(): ActionResult<"posts.getLatestId"> {
-      return getLatestId(this.db);
-    },
-
     /** Returns the current scores of posts, in any order. Skips IDs that don't exist */
     getScores: {
       params: {
         ids: {
           type: "array",
           min: 1,
-          max: 2 * PAGE_SIZE, // a page of the list, with a page of new posts above it
+          max: PAGE_SIZE,
           items: { type: "number", integer: true, min: 1, max: MAX_INTEGER },
         },
       },
@@ -181,7 +151,6 @@ const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
           .insert(posts)
           .values({ title, url, authorId: user.id })
           .returning({ id: posts.id });
-        await broadcast(ctx, "posts.created", post!);
         return post!;
       },
     },

@@ -24,8 +24,6 @@ type PostPage = {
   posts: Post[];
   page: number;
   hasMore: boolean;
-  /** The ID of the newest post on any page, or 0 without posts. Posts created later have a higher ID, except when two are saved at the same moment. */
-  latestId: number;
 };
 
 export type CommentScore = { id: number; score: number };
@@ -63,8 +61,6 @@ export interface Actions {
   "comments.vote": { params: { id: number; vote: Vote }; result: CommentScore & { vote: Vote } };
   "posts.list": { params: { page?: number }; result: PostPage };
   "posts.get": { params: { id: number }; result: Post };
-  "posts.listNew": { params: { afterId: number }; result: Post[] };
-  "posts.getLatestId": { params: object; result: number };
   "posts.getScores": { params: { ids: number[] }; result: PostScore[] };
   "posts.create": { params: { title: string; url: string }; result: { id: number } };
   "posts.vote": { params: { id: number; vote: Vote }; result: PostScore & { vote: Vote } };
@@ -77,8 +73,6 @@ export interface Actions {
 export interface Events {
   /** A vote changed the score of a post. */
   "posts.scoreChanged": PostScore;
-  /** Someone submitted a post. */
-  "posts.created": { id: number };
 }
 
 /** The data of every message that this project stores in a channel. Save them with `saveMessages`. */

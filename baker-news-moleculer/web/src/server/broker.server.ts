@@ -9,7 +9,7 @@ type Listeners = { [Name in keyof Events]: Set<Listener<Name>> };
 
 // Kept outside this module, because Vite loads the module again after each change in development
 const shared = globalThis as { webBroker?: Promise<ServiceBroker>; eventListeners?: Listeners };
-const eventListeners = (shared.eventListeners ??= { "posts.scoreChanged": new Set(), "posts.created": new Set() });
+const eventListeners = (shared.eventListeners ??= { "posts.scoreChanged": new Set() });
 
 async function startBroker() {
   const broker = new ServiceBroker(config);
@@ -19,9 +19,6 @@ async function startBroker() {
     events: {
       "posts.scoreChanged"(ctx: EventContext<"posts.scoreChanged">) {
         for (const listener of eventListeners["posts.scoreChanged"]) listener(ctx.params);
-      },
-      "posts.created"(ctx: EventContext<"posts.created">) {
-        for (const listener of eventListeners["posts.created"]) listener(ctx.params);
       },
     },
   });

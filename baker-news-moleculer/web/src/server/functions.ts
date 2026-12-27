@@ -34,10 +34,6 @@ export const listPosts = createServerFn()
   .validator((input: Actions["posts.list"]["params"]) => input)
   .handler(({ data }) => callService("posts.list", data));
 
-export const listNewPosts = createServerFn()
-  .validator((input: Actions["posts.listNew"]["params"]) => input)
-  .handler(({ data }) => callService("posts.listNew", data));
-
 export const vote = createServerFn({ method: "POST" })
   .validator((input: Actions["posts.vote"]["params"]) => input)
   .handler(({ data }) => callService("posts.vote", data));
