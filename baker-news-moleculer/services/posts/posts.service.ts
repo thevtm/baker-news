@@ -1,8 +1,9 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, max, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
 
+import type { Database } from "../../db/index.ts";
 import { DatabaseMixin, type DatabaseSettings, type DatabaseVars } from "../../db/mixin.ts";
-import { type ActionContext, type ActionResult, broadcast, type Messages } from "../actions.ts";
+import { type ActionContext, type ActionResult, broadcast, type Messages, type Meta, type Post } from "../actions.ts";
 import { authors, posts, postVotes } from "./schema.ts";
 
 const PAGE_SIZE = 30;
@@ -31,6 +32,30 @@ function checkUrl(value: unknown, errors: { type: string; expected?: unknown; ac
   return url.href;
 }
 
+/** Selects posts with the names of their authors and the user's votes. Pass the rows to `toPost`. */
+const selectPosts = (db: Database, user: Meta["user"]) =>
+  db
+    .select({ post: posts, username: authors.username, vote: postVotes.type })
+    .from(posts)
+    .leftJoin(authors, eq(authors.id, posts.authorId))
+    .leftJoin(postVotes, and(eq(postVotes.postId, posts.id), user ? eq(postVotes.userId, user.id) : sql`false`));
+
+function toPost({ post, username, vote }: Awaited<ReturnType<typeof selectPosts>>[number]): Post {
+  const { authorId, ...rest } = post;
+  return {
+    ...rest,
+    createdAt: post.createdAt.toISOString(),
+    author: { id: authorId, username },
+    vote: vote ?? "none",
+  };
+}
+
+/** Returns the ID of the newest post, or 0 if there are no posts. */
+async function getLatestId(db: Database) {
+  const [row] = await db.select({ id: max(posts.id) }).from(posts);
+  return row?.id ?? 0;
+}
+
 /** Posts and the votes on them. */
 const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
   name: "posts",
@@ -51,28 +76,42 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
       },
       async handler(ctx: ActionContext<"posts.list">): ActionResult<"posts.list"> {
         const { page = 1 } = ctx.params;
-        const { user } = ctx.meta;
 
-        const rows = await this.db
-          .select({ post: posts, username: authors.username, vote: postVotes.type })
-          .from(posts)
-          .leftJoin(authors, eq(authors.id, posts.authorId))
-          .leftJoin(postVotes, and(eq(postVotes.postId, posts.id), user ? eq(postVotes.userId, user.id) : sql`false`))
+        // Before the list, so that a post created in between counts as new instead of going unnoticed
+        const latestId = await getLatestId(this.db);
+        const rows = await selectPosts(this.db, ctx.meta.user)
           .orderBy(desc(posts.score), desc(posts.createdAt), desc(posts.id))
           .limit(PAGE_SIZE + 1) // one more, to know if there is a next page
           .offset((page - 1) * PAGE_SIZE);
 
+        const listed = rows.slice(0, PAGE_SIZE).map(toPost);
         return {
-          posts: rows.slice(0, PAGE_SIZE).map(({ post: { authorId, ...post }, username, vote }) => ({
-            ...post,
-            createdAt: post.createdAt.toISOString(),
-            author: { id: authorId, username },
-            vote: vote ?? "none",
-          })),
+          posts: listed,
           page,
           hasMore: rows.length > PAGE_SIZE,
+          // A post created in between can be in the list already, and is then not new
+          latestId: Math.max(latestId, ...listed.map((post) => post.id)),
         };
       },
+    },
+
+    /** Lists the posts created after another one, newest first. Leaves out the oldest ones if they don't fit on a page */
+    listNew: {
+      params: {
+        afterId: { type: "number", integer: true, min: 0, max: MAX_INTEGER },
+      },
+      async handler(ctx: ActionContext<"posts.listNew">): ActionResult<"posts.listNew"> {
+        const rows = await selectPosts(this.db, ctx.meta.user)
+          .where(gt(posts.id, ctx.params.afterId))
+          .orderBy(desc(posts.id))
+          .limit(PAGE_SIZE);
+        return rows.map(toPost);
+      },
+    },
+
+    /** Returns the ID of the newest post, or 0 if there are no posts */
+    getLatestId(): ActionResult<"posts.getLatestId"> {
+      return getLatestId(this.db);
     },
 
     /** Returns the current scores of posts, in any order. Skips IDs that don't exist */
@@ -81,7 +120,7 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
         ids: {
           type: "array",
           min: 1,
-          max: PAGE_SIZE,
+          max: 2 * PAGE_SIZE, // a page of the list, with a page of new posts above it
           items: { type: "number", integer: true, min: 1, max: MAX_INTEGER },
         },
       },
@@ -105,6 +144,7 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
           .insert(posts)
           .values({ title, url, authorId: user.id })
           .returning({ id: posts.id });
+        await broadcast(ctx, "posts.created", post!);
         return post!;
       },
     },

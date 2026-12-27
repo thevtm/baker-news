@@ -18,13 +18,22 @@ export type Post = PostScore & {
   /** The signed-in user's vote. Always "none" when signed out. */
   vote: Vote;
 };
+export type PostPage = {
+  posts: Post[];
+  page: number;
+  hasMore: boolean;
+  /** The ID of the newest post on any page, or 0 without posts. Posts created later have a higher ID, except when two are saved at the same moment. */
+  latestId: number;
+};
 
 /**
  * The input and output of every action that this project defines. Moleculer doesn't link an action's name to its types,
  * so use the helpers below instead of `ctx.call` and `Context`. TypeScript then catches wrong names and inputs.
  */
 export interface Actions {
-  "posts.list": { params: { page?: number }; result: { posts: Post[]; page: number; hasMore: boolean } };
+  "posts.list": { params: { page?: number }; result: PostPage };
+  "posts.listNew": { params: { afterId: number }; result: Post[] };
+  "posts.getLatestId": { params: object; result: number };
   "posts.getScores": { params: { ids: number[] }; result: PostScore[] };
   "posts.create": { params: { title: string; url: string }; result: { id: number } };
   "posts.vote": { params: { id: number; vote: Vote }; result: PostScore & { vote: Vote } };
@@ -36,6 +45,8 @@ export interface Actions {
 export interface Events {
   /** A vote changed the score of a post. */
   "posts.scoreChanged": PostScore;
+  /** Someone submitted a post. */
+  "posts.created": { id: number };
 }
 
 /** The data of every message that this project stores in a channel. Save them with `saveMessages`. */

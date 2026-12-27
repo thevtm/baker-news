@@ -3,7 +3,7 @@ import { createMemo, createSignal, Show } from "solid-js";
 
 import type { Post, PostScore, Vote } from "../../../services/actions.ts";
 import { vote } from "../server/functions.ts";
-import { newestScore } from "./live-scores.ts";
+import { newestScore } from "./live-updates.ts";
 import { timeAgo } from "./time-ago.ts";
 
 function VoteButton(props: { icon: string; label: string; active: boolean; pending: boolean; onClick: () => void }) {

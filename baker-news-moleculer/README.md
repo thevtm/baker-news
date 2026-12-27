@@ -2,7 +2,7 @@
 
 A Hacker News clone built to learn microservices with [Moleculer](https://moleculer.services/).
 
-**Status**: work in progress. You can sign in, list posts, vote on them and see their scores change live. You can't submit posts or comment yet.
+**Status**: work in progress. You can sign in, list posts, vote on them, see their scores change live and get a notice about new posts. You can't submit posts or comment yet.
 
 ## Overview
 
@@ -97,12 +97,12 @@ TanStack Start's support for Solid 2 is still a release candidate, so those vers
 Anyone can list posts, but only signed-in users can vote. There are no passwords, so anyone who knows a username can sign
 in with it. The session cookie is signed, which stops people from changing it to become another user.
 
-### Live scores
+### Live updates
 
 When someone votes, the post list shows the new score on every open page. The posts keep their place until you reload.
 
 1. The `posts` service saves the vote and broadcasts the event `posts.scoreChanged` with the full score.
-2. Each web server passes it on to the pages that show the post, through `/scores`, a stream of
+2. Each web server passes it on to the pages that show the post, through `/updates`, a stream of
    [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events).
 3. The page updates the number.
 
@@ -115,6 +115,13 @@ Events can get lost or arrive in the wrong order. Two things make pages end up w
 
 If the web server itself misses an event, the page shows the old score until the next vote on that post or the next
 connection.
+
+New posts use the same stream. The `posts` service broadcasts `posts.created`, and the first page of the list shows a
+"Show new posts" button. A click loads the posts created since the list was loaded and shows them, at most the 30 newest,
+in a "New posts" section above the list. They need their own section because the list puts the highest score first: a new
+post starts at 0, so in the list it could be on a later page. After a reload, each post is in its normal place.
+
+Each connection also starts with the ID of the newest post, so a page that was hidden finds out about the posts it missed.
 
 ## Database
 
@@ -162,7 +169,7 @@ as well.
 
 ## Events or channels?
 
-- **Events** are not stored. A service that is down misses them. Live scores use them.
+- **Events** are not stored. A service that is down misses them. Live updates use them.
 - **Channels** store each message in JetStream until a service handles it, and retry if the handler fails.
   After 3 failed attempts, the message moves to the `FAILED_MESSAGES` channel. Nothing reads that channel yet.
   A message can arrive more than once, so handlers must cope with repeats.

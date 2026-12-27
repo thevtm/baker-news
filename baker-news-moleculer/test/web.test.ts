@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, test } from "node:test";
 
 import { type Browser, chromium, type Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
 
 import { broadcast, call } from "../services/actions.ts";
 import PostsService from "../services/posts/posts.service.ts";
@@ -53,10 +54,18 @@ function startPostsService() {
 const voteAs = (userId: number, id: number, vote: "up" | "down") =>
   call(app.services, "posts.vote", { id, vote }, { meta: { user: { id: userId } } });
 
-/** Opens the main page and waits until it receives live scores. */
-async function openLivePage() {
-  const connected = page.waitForResponse((response) => response.url().includes("/scores"));
-  await page.goto(app.url);
+/** Creates a post outside the browser, and returns its ID. */
+async function createPost(title: string) {
+  const params = { title, url: "https://example.com" };
+  return (await call(app.services, "posts.create", params, { meta: { user: { id: authorId } } })).id;
+}
+
+const notice = () => page.getByRole("button", { name: "Show new posts" });
+
+/** Opens the main page and waits until it receives live updates. */
+async function openLivePage(path = "/") {
+  const connected = page.waitForResponse((response) => response.url().includes("/updates"));
+  await page.goto(app.url + path);
   await connected;
 }
 
@@ -136,7 +145,7 @@ test("a hidden page disconnects, and shows the current scores when it is visible
   await voteAs(1, id, "up");
   await post("Fresh bread").getByText("1 points").waitFor();
 
-  const disconnected = page.waitForEvent("requestfailed", (request) => request.url().includes("/scores"));
+  const disconnected = page.waitForEvent("requestfailed", (request) => request.url().includes("/updates"));
   await setHidden(true);
   await disconnected;
   await voteAs(2, id, "up");
@@ -155,13 +164,110 @@ test("connects again by itself when the posts service comes back", async () => {
 
   await app.services.destroyService("posts");
   try {
-    const failed = page.waitForEvent("requestfailed", (request) => request.url().includes("/scores"));
+    const failed = page.waitForEvent("requestfailed", (request) => request.url().includes("/updates"));
     await setHidden(false);
     await failed;
   } finally {
     startPostsService();
   }
   await post("Fresh bread").getByText("1 points").waitFor({ timeout: 10_000 }); // browsers wait a few seconds
+});
+
+test("shows a notice for new posts, and loads them above the list after a click", async () => {
+  for (let score = 31; score > 0; score--) await addPost(app.db, { authorId, title: `Post ${score}.`, score });
+  await openLivePage();
+  const titles = () => page.getByRole("listitem").getByRole("link").filter({ hasNotText: "(" }).allInnerTexts();
+  const titlesBefore = await titles();
+  const place = await post("Post 31.").boundingBox();
+  assert.equal(await notice().count(), 0);
+
+  const id = await createPost("Fresh bread");
+  await notice().waitFor();
+  // Nothing moves until the click
+  assert.deepEqual(await titles(), titlesBefore);
+  assert.deepEqual(await post("Post 31.").boundingBox(), place);
+
+  await notice().click();
+  await page.getByRole("region", { name: "New posts" }).getByText("Fresh bread").waitFor();
+  assert.deepEqual(await titles(), ["Fresh bread", ...titlesBefore]);
+  await notice().waitFor({ state: "detached" });
+
+  // The new post gets live scores too, and a second one joins it
+  await voteAs(1, id, "up");
+  await post("Fresh bread").getByText("1 points").waitFor();
+  await createPost("Warm bread");
+  await notice().click();
+  await post("Warm bread").waitFor();
+  assert.deepEqual(await titles(), ["Warm bread", "Fresh bread", ...titlesBefore]);
+
+  // After a reload, they are in their normal place on the next page
+  await page.reload({ waitUntil: "networkidle" });
+  assert.deepEqual(await titles(), titlesBefore);
+  assert.equal(await notice().count(), 0);
+});
+
+test("loading more new posts keeps a vote that is being saved", async () => {
+  await signIn("alice");
+  await page.getByText("alice", { exact: true }).waitFor();
+  await createPost("Fresh bread");
+  await notice().press("Enter");
+  await post("Fresh bread").waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent.trim()), "New posts");
+
+  // Holds back the vote until the second new post is there
+  let sendVote = () => {};
+  const held = new Promise<void>((resolve) => (sendVote = resolve));
+  await page.route(
+    (url) => url.pathname.startsWith("/_serverFn"),
+    async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    },
+  );
+  await voteUp("Fresh bread").click();
+  await createPost("Warm bread");
+  await notice().click();
+  await post("Warm bread").waitFor();
+  sendVote();
+  await post("Fresh bread").getByText("1 points").waitFor();
+  await post("Fresh bread").getByRole("button", { name: "Vote up", pressed: true }).waitFor();
+});
+
+test("shows the notice when the list is empty", async () => {
+  await openLivePage();
+  await page.getByText("No posts here.").waitFor();
+  await createPost("Fresh bread");
+  await notice().click();
+  await post("Fresh bread").waitFor();
+  assert.equal(await page.getByText("No posts here.").count(), 0);
+});
+
+test("a page that was hidden finds out about the posts it missed", async () => {
+  await addPost(app.db, { authorId, title: "Old bread" });
+  await openLivePage();
+  const disconnected = page.waitForEvent("requestfailed", (request) => request.url().includes("/updates"));
+  await setHidden(true);
+  await disconnected;
+  await createPost("Fresh bread");
+  assert.equal(await notice().count(), 0);
+
+  await setHidden(false);
+  await notice().click();
+  await post("Fresh bread").waitFor();
+});
+
+test("shows no notice on the next pages", async () => {
+  for (let score = 31; score > 0; score--) await addPost(app.db, { authorId, title: `Post ${score}.`, score });
+  await openLivePage("/?page=2");
+  const id = await createPost("Fresh bread");
+  const [last] = await app.db.select().from(posts).where(eq(posts.title, "Post 1."));
+  // The first score can be part of the state that a connection starts with. The second one arrives after the new post.
+  await voteAs(1, last!.id, "up");
+  await post("Post 1.").getByText("2 points").waitFor();
+  await voteAs(2, last!.id, "up");
+  await post("Post 1.").getByText("3 points").waitFor();
+  assert.ok(id > last!.id);
+  assert.equal(await notice().count(), 0);
 });
 
 test("voting while signed out leads to the sign-in page", async () => {

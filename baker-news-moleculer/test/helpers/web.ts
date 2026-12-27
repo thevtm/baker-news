@@ -56,5 +56,8 @@ export async function startWebApp() {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 
+  // Moleculer tells the other nodes about a new service up to a second later. Until then, they send it no events
+  await services.waitForServices("web", 5_000);
+
   return { url, db: database.db, databaseUrl: database.url, services, stop };
 }
