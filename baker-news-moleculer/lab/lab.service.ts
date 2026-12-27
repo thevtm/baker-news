@@ -17,7 +17,7 @@ const lab: ServiceSchema<LabSettings, object, LabVars> = {
   settings: {
     name: "Baker News",
     // Its own server accepts connections from other computers, so `started` starts one that doesn't
-    server: { enabled: false, port: Number(process.env.LAB_PORT ?? 3210) },
+    server: { enabled: false, port: Number(process.env.LAB_PORT || 3210) },
   },
 
   methods: {
@@ -27,7 +27,8 @@ const lab: ServiceSchema<LabSettings, object, LabVars> = {
 
   async started() {
     const { port } = this.settings.server;
-    const allowedHosts = [`localhost:${port}`, `127.0.0.1:${port}`];
+    // URL leaves out port 80, as browsers do
+    const allowedHosts = ["localhost", "127.0.0.1"].map((name) => new URL(`http://${name}:${port}`).host);
     const listener = this.getRequestListener();
     this.localServer = createServer((request, response) => {
       const { host = "", origin } = request.headers;
@@ -36,6 +37,8 @@ const lab: ServiceSchema<LabSettings, object, LabVars> = {
         response.writeHead(403).end("Open this page at its own address");
         return;
       }
+      // Another website could show the page in a frame and trick someone into clicking in it
+      response.setHeader("X-Frame-Options", "DENY");
       listener(request, response);
     });
     this.localServer.listen(port, "127.0.0.1");

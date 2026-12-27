@@ -35,6 +35,7 @@ function callAction(headers: Record<string, string>) {
 test("the page can call an action", async () => {
   const page = await fetch(`http://localhost:${port}`);
   assert.match(await page.text(), /<html/);
+  assert.equal(page.headers.get("x-frame-options"), "DENY");
 
   const { status, body } = await callAction({ host: `localhost:${port}`, origin: `http://localhost:${port}` });
   assert.equal(status, 200);
