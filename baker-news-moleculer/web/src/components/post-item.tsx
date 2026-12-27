@@ -76,7 +76,7 @@ export function PostItem(props: { post: Post; liveScore?: PostScore; signedIn: b
           </Show>
         </div>
         <div class="text-xs text-gray-500">
-          {newest().score} points by {props.post.author.username} {timeAgo(props.post.createdAt)}
+          {newest().score} points by {props.post.author.username ?? "unknown user"} {timeAgo(props.post.createdAt)}
         </div>
       </div>
     </li>

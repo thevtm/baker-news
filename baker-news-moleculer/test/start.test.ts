@@ -8,8 +8,7 @@ import { setTimeout } from "node:timers/promises";
 import { sql } from "drizzle-orm";
 
 import { posts } from "../services/posts/schema.ts";
-import { users } from "../services/users/schema.ts";
-import { addPost } from "./helpers/broker.ts";
+import { addPost, addUser } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
 import { findFreePort } from "./helpers/web.ts";
 
@@ -22,8 +21,8 @@ let url: string;
 
 before(async () => {
   database = await createTestDatabase();
-  const [author] = await database.db.insert(users).values({ username: "alice", role: "user" }).returning();
-  await addPost(database.db, { authorId: author!.id, title: "Fresh bread" });
+  const authorId = await addUser(database.db, "alice");
+  await addPost(database.db, { authorId, title: "Fresh bread" });
 
   const port = await findFreePort();
   url = `http://localhost:${port}`;

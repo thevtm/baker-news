@@ -48,3 +48,13 @@ export const postVotes = postsSchema.table(
   },
   (table) => [primaryKey({ columns: [table.postId, table.userId] })],
 );
+
+/**
+ * A copy of the name of every user, so that the post list doesn't have to ask the users service. The users service owns
+ * the names and sends them in messages, so a new user can be missing here for a moment.
+ */
+export const authors = postsSchema.table("authors", {
+  // A user ID, without a foreign key
+  id: integer().primaryKey(),
+  username: varchar({ length: 255 }).notNull(),
+});

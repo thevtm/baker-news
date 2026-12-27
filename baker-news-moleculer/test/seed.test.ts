@@ -5,6 +5,7 @@ import { eq, sql } from "drizzle-orm";
 
 import { seed } from "../db/seed.ts";
 import { posts, postVotes } from "../services/posts/schema.ts";
+import { users, usersOutbox } from "../services/users/schema.ts";
 import { createTestDatabase } from "./helpers/database.ts";
 
 test("the seed can run twice, and its scores match its votes", async () => {
@@ -21,6 +22,9 @@ test("the seed can run twice, and its scores match its votes", async () => {
       .groupBy(posts.id);
     assert.equal(rows.length, 100);
     for (const row of rows) assert.equal(row.score, row.counted);
+
+    // The other services get to know each user once
+    assert.equal(await db.$count(usersOutbox), await db.$count(users));
   } finally {
     await drop();
   }

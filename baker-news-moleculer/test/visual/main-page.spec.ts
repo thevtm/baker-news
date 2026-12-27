@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { posts, postVotes } from "../../services/posts/schema.ts";
 import { users } from "../../services/users/schema.ts";
-import { addPost } from "../helpers/broker.ts";
+import { addPost, addUser } from "../helpers/broker.ts";
 import { startWebApp, type WebApp } from "../helpers/web.ts";
 
 const HOUR = 60 * 60 * 1000;
@@ -20,8 +20,7 @@ test.beforeEach(async () => {
   await app.db.delete(postVotes);
   await app.db.delete(posts);
   await app.db.delete(users);
-  const [user] = await app.db.insert(users).values({ username: "alice", role: "user" }).returning();
-  userId = user!.id;
+  userId = await addUser(app.db, "alice");
 });
 
 /** Adds a post with an age that stays the same in every run. */

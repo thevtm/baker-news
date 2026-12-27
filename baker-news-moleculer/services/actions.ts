@@ -13,7 +13,8 @@ export type Post = PostScore & {
   url: string;
   /** An ISO 8601 date. A Date would turn into one between processes, because messages are JSON. */
   createdAt: string;
-  author: User;
+  /** The name is null until the message about the new account reaches the posts service. */
+  author: { id: number; username: string | null };
   /** The signed-in user's vote. Always "none" when signed out. */
   vote: Vote;
 };
@@ -35,6 +36,12 @@ export interface Actions {
 export interface Events {
   /** A vote changed the score of a post. */
   "posts.scoreChanged": PostScore;
+}
+
+/** The data of every message that this project stores in a channel. Save them with `saveMessages`. */
+export interface Messages {
+  /** Someone signed in for the first time. */
+  "users.created": User;
 }
 
 /** Data that travels with a request through every service it reaches. */

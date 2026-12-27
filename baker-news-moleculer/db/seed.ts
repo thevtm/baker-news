@@ -2,8 +2,9 @@ import { faker } from "@faker-js/faker";
 import { inArray } from "drizzle-orm";
 
 import { posts, postVotes } from "../services/posts/schema.ts";
-import { users } from "../services/users/schema.ts";
+import { users, usersOutbox } from "../services/users/schema.ts";
 import { connect, type Database } from "./index.ts";
+import { saveMessages } from "./outbox.ts";
 
 const USERNAMES = ["alice", "bob", "carol", "dave", "erin", "frank", "grace", "heidi", "ivan", "judy", "mallory"];
 const POST_COUNT = 50;
@@ -11,10 +12,14 @@ const POST_COUNT = 50;
 /** Adds sample users, posts and votes. Running it again adds more posts by the same users. */
 export async function seed(db: Database) {
   await db.transaction(async (tx) => {
-    await tx
+    const created = await tx
       .insert(users)
       .values(USERNAMES.map((username) => ({ username, role: "user" as const })))
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ id: users.id, username: users.username });
+    // The users service sends these when it runs, and the posts service then knows the names
+    await saveMessages(tx, usersOutbox, "users.created", created);
+
     const sampleUsers = await tx.select({ id: users.id }).from(users).where(inArray(users.username, USERNAMES));
 
     for (let i = 0; i < POST_COUNT; i++) {

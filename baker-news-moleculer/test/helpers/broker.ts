@@ -1,8 +1,8 @@
 import { type BrokerOptions, ServiceBroker, type ServiceSchema } from "moleculer";
 
 import type { Database } from "../../db/index.ts";
-import type { User } from "../../services/actions.ts";
-import { posts } from "../../services/posts/schema.ts";
+import { authors, posts } from "../../services/posts/schema.ts";
+import { users } from "../../services/users/schema.ts";
 
 /** Starts services in this process, without NATS. */
 export function startBroker(databaseUrl: string, ...services: ServiceSchema<any, any, any>[]) {
@@ -23,13 +23,12 @@ export async function startBrokerWith(
   return broker;
 }
 
-/** Stands in for the users service. Every ID belongs to a user, named after it. */
-export const FakeUsersService: ServiceSchema = {
-  name: "users",
-  actions: {
-    getMany: (ctx): User[] => ctx.params.ids.map((id: number) => ({ id, username: `user-${id}` })),
-  },
-};
+/** Adds a user whose name the posts service already knows, and returns the user's ID. */
+export async function addUser(db: Database, username: string) {
+  const [user] = await db.insert(users).values({ username, role: "user" }).returning();
+  await db.insert(authors).values({ id: user!.id, username });
+  return user!.id;
+}
 
 /** Adds a post and returns its ID. */
 export async function addPost(db: Database, values: Partial<typeof posts.$inferInsert> = {}) {
