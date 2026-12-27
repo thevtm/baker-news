@@ -302,7 +302,7 @@ test("the build has no broker in the browser's console", async () => {
   assert.equal(response.status, 404);
 
   await page.goto(app.url, { waitUntil: "networkidle" });
-  assert.deepEqual(await page.evaluate("[typeof broker, typeof help]"), ["undefined", "undefined"]);
+  assert.equal(await page.evaluate("typeof dev"), "undefined");
 });
 
 test("does not send details of unexpected errors to the browser", async () => {

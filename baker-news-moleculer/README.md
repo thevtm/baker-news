@@ -68,11 +68,11 @@ While `mise run dev` runs, you can also call the services from the console of yo
 of the web app:
 
 ```js
-help(); // list the actions and their parameters
-await actions.posts.list({ page: 1 });
-await broker.call("posts.list", { page: 1 }); // the same
-await actions.posts.vote({ id: 1, vote: "up" }, { meta: { user: { id: 1 } } }); // as the user with this ID
-await broker.emit("posts.scoreChanged", { id: 1, score: 5, scoreVersion: 100 });
+dev.help(); // list the actions and their parameters
+await dev.actions.posts.list({ page: 1 });
+await dev.broker.call("posts.list", { page: 1 }); // the same
+await dev.actions.posts.vote({ id: 1, vote: "up" }, { meta: { user: { id: 1 } } }); // as the user with this ID
+await dev.broker.emit("posts.scoreChanged", { id: 1, score: 5, scoreVersion: 100 });
 ```
 
 See [how it works](docs/web-app.md#broker-in-the-browsers-console).

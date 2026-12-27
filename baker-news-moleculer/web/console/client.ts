@@ -19,7 +19,7 @@ const broker = {
   broadcast: (name: string, data?: unknown, options?: object) => send({ method: "broadcast", name, data, options }),
 };
 
-/** Asks the broker for the actions of the running services, and creates a shortcut such as `actions.posts.list`. */
+/** Asks the broker for the actions of the running services, and creates a shortcut such as `dev.actions.posts.list`. */
 async function loadActions() {
   const list = (await broker.call("$node.actions", { onlyAvailable: true, skipInternal: true })) as ListedAction[];
   // Real properties, because the console suggests only those
@@ -29,7 +29,7 @@ async function loadActions() {
     const service = (actions[name.slice(0, dot)] ??= {});
     service[name.slice(dot + 1)] = (params, options) => broker.call(name, params, options);
   }
-  Object.assign(window, { actions });
+  dev.actions = actions;
   return list;
 }
 
@@ -56,18 +56,20 @@ async function printHelp() {
       const params = Object.entries(action?.params ?? {});
       return [name, ...params.map(([param, rule]) => `    ${param}: ${describeRule(rule)}`)].join("\n");
     });
-  console.log(`Call an action:    await actions.posts.list({ page: 1 })
-The same:          await broker.call("posts.list", { page: 1 })
-Act as a user:     await actions.posts.vote({ id: 1, vote: "up" }, { meta: { user: { id: 1 } } })
-Send an event:     await broker.emit("name", data), or broker.broadcast for every listener
+  console.log(`Call an action:    await dev.actions.posts.list({ page: 1 })
+The same:          await dev.broker.call("posts.list", { page: 1 })
+Act as a user:     await dev.actions.posts.vote({ id: 1, vote: "up" }, { meta: { user: { id: 1 } } })
+Send an event:     await dev.broker.emit("name", data), or dev.broker.broadcast for every listener
 
 Actions of the running services:
 
 ${actions.join("\n") || "None. Are the services running?"}`);
 }
 
-Object.assign(window, { broker, actions: {}, help: () => void printHelp() });
+/** Everything that the console gets. */
+const dev = { help: () => void printHelp(), actions: {}, broker };
+Object.assign(window, { dev });
 loadActions().then(
-  () => console.info("Development only: type help() to see how to call the services from here."),
-  (error) => console.warn("The console could not list the actions. Type help() to try again.", error),
+  () => console.info("Development only: type dev.help() to see how to call the services from here."),
+  (error) => console.warn("The console could not list the actions. Type dev.help() to try again.", error),
 );

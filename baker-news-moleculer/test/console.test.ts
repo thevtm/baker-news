@@ -21,7 +21,7 @@ before(
 
     page = await browser.newPage();
     page.setDefaultTimeout(20_000);
-    const ready = page.waitForEvent("console", (message) => message.text().includes("type help()"));
+    const ready = page.waitForEvent("console", (message) => message.text().includes("type dev.help()"));
     const connected = page.waitForResponse((response) => response.url().includes("/updates"));
     await page.goto(app.url);
     await Promise.all([ready, connected]);
@@ -39,20 +39,20 @@ const type = (expression: string) => page.evaluate<any>(expression);
 
 test("calls an action as any user, by its name or its shortcut", async () => {
   const options = `{ meta: { user: { id: ${userId} } } }`;
-  const up = await type(`broker.call("posts.vote", { id: ${postId}, vote: "up" }, ${options})`);
+  const up = await type(`dev.broker.call("posts.vote", { id: ${postId}, vote: "up" }, ${options})`);
   assert.equal(up.score, 1);
-  const none = await type(`actions.posts.vote({ id: ${postId}, vote: "none" }, ${options})`);
+  const none = await type(`dev.actions.posts.vote({ id: ${postId}, vote: "none" }, ${options})`);
   assert.equal(none.score, 0);
 });
 
 test("shows why a call failed", async () => {
-  await assert.rejects(type(`actions.posts.vote({ id: ${postId}, vote: "up" })`), /Sign in to vote/);
-  const error = await type(`actions.posts.get({ id: "one" }).catch(({ name, data }) => ({ name, data }))`);
+  await assert.rejects(type(`dev.actions.posts.vote({ id: ${postId}, vote: "up" })`), /Sign in to vote/);
+  const error = await type(`dev.actions.posts.get({ id: "one" }).catch(({ name, data }) => ({ name, data }))`);
   assert.equal(error.name, "ValidationError");
   assert.equal(error.data[0].field, "id");
   // Its result contains itself, so it can't be sent as JSON. The server keeps running.
-  await assert.rejects(type(`broker.call("$node.list", { withServices: true })`), /circular structure/);
-  assert.ok(await type(`broker.call("posts.list")`));
+  await assert.rejects(type(`dev.broker.call("$node.list", { withServices: true })`), /circular structure/);
+  assert.ok(await type(`dev.broker.call("posts.list")`));
 });
 
 test("help lists the actions of the running services with their parameters", async () => {
@@ -63,26 +63,26 @@ test("help lists the actions of the running services with their parameters", asy
   });
   await app.services.waitForServices("bakery");
   // Moleculer tells the other nodes about a new service up to a second later
-  await page.waitForFunction(`broker.call("bakery.bake", { bread: "rye" }).then(() => true, () => false)`);
+  await page.waitForFunction(`dev.broker.call("bakery.bake", { bread: "rye" }).then(() => true, () => false)`);
 
   const printed = page.waitForEvent("console", (message) => message.text().includes("Actions of the running services"));
-  await type("help()");
+  await type("dev.help()");
   const help = (await printed).text();
   assert.match(help, /\nbakery\.bake\n {4}bread: string, min:3\n {4}minutes: number, optional\n/);
   assert.match(help, /\nposts\.vote\n {4}id: number, .*\n {4}vote: enum, values: \["up","down","none"\]\n/);
-  assert.equal(await type("typeof actions.bakery.bake"), "function");
+  assert.equal(await type("typeof dev.actions.bakery.bake"), "function");
 });
 
 test("lists the actions with Moleculer's own action", async () => {
-  const names = await type(`broker.call("$node.actions").then((list) => list.map(({ name }) => name))`);
+  const names = await type(`dev.broker.call("$node.actions").then((list) => list.map(({ name }) => name))`);
   assert.ok(names.includes("posts.list"));
   assert.ok(names.includes("$node.actions"));
 });
 
 test("sends events", async () => {
-  await type(`broker.emit("posts.scoreChanged", { id: ${postId}, score: 20, scoreVersion: 100 })`);
+  await type(`dev.broker.emit("posts.scoreChanged", { id: ${postId}, score: 20, scoreVersion: 100 })`);
   await page.getByText("20 points").waitFor();
-  await type(`broker.broadcast("posts.scoreChanged", { id: ${postId}, score: 30, scoreVersion: 101 })`);
+  await type(`dev.broker.broadcast("posts.scoreChanged", { id: ${postId}, score: 30, scoreVersion: 101 })`);
   await page.getByText("30 points").waitFor();
 });
 

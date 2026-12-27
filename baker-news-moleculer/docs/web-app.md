@@ -30,19 +30,20 @@ in with it. The session cookie is signed, which stops people from changing it to
 
 ## Broker in the browser's console
 
-In development, every page has `broker`, `actions` and `help` in the browser's console. The
-[README](../README.md#broker-in-the-browsers-console) has examples.
+In development, every page has a `dev` object in the browser's console. The [README](../README.md#broker-in-the-browsers-console)
+has examples.
 
-- `broker.call`, `broker.emit` and `broker.broadcast` take the same arguments as on a Moleculer broker. `emit` reaches one
-  instance of each service that listens to the event, and `broadcast` reaches all of them.
-- `actions` has a shortcut for each action, so that the console can suggest their names.
-- `help()` lists the actions of the running services. It gets them from Moleculer's own action, `$node.actions`, which you
-  can also call yourself. After you add an action, `help()` also creates its shortcut.
+- `dev.broker` has `call`, `emit` and `broadcast`, which take the same arguments as on a Moleculer broker. `emit`
+  reaches one instance of each service that listens to the event, and `broadcast` reaches all of them.
+- `dev.actions` has a shortcut for each action, so that the console can suggest their names.
+- `dev.help()` lists the actions of the running services. It gets them from Moleculer's own action, `$node.actions`, which
+  you can also call yourself. After you add an action, `dev.help()` also creates its shortcut.
 
 A call doesn't use your session. Without a user in `meta`, it is a call from someone who is signed out.
 
-`help()` can't show everything. Patterns and functions that check a parameter don't travel between processes, so it leaves
-them out. Moleculer doesn't know what data an event has: see `Events` in [services/actions.ts](../services/actions.ts).
+`dev.help()` can't show everything. Patterns and functions that check a parameter don't travel between processes, so it
+leaves them out. Moleculer doesn't know what data an event has: see `Events` in
+[services/actions.ts](../services/actions.ts).
 
 The code is in [web/console](../web/console): the part in the browser sends each call to `/__broker`, an address of Vite's
 development server. It can act as any user without signing in, so it accepts requests only from the pages of the web app,
