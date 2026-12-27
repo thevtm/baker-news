@@ -2,6 +2,8 @@
   "compilerOptions": {
     // Vite builds the app, so tsc only type checks
     "noEmit": true,
+    // Node runs the session test directly, by stripping the types
+    "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
 
