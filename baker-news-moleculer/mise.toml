@@ -3,23 +3,30 @@
 node = "24.24.0"
 pnpm = "12.31.0"
 
+[vars]
+# Podman if it is installed, otherwise Docker. Set CONTAINER_ENGINE to choose one
+container_engine = "{{ env.CONTAINER_ENGINE | default(value=exec(command='command -v podman >/dev/null && echo podman || echo docker')) }}"
+
 [tasks.setup]
 description = "Install dependencies and a test browser, start PostgreSQL and NATS, and migrate the database"
-depends = ["services-up"]
-run = ["pnpm install", "pnpm exec playwright install --only-shell chromium", "pnpm run db:migrate"]
+run = [{ task = "install" }, { task = "db:migrate" }]
+
+[tasks.install]
+description = "Install dependencies and a test browser (add --with-deps to install the browser's system packages)"
+run = ["pnpm install", "pnpm exec playwright install --only-shell chromium"]
 
 [tasks.services-up]
-description = "Start PostgreSQL and NATS (podman compose) and wait until they are ready"
+description = "Start PostgreSQL and NATS (in Podman or Docker) and wait until they are ready"
 run = [
-  "podman compose up --detach",
+  "{{vars.container_engine}} compose up --detach",
   "until curl --silent --fail --output /dev/null http://localhost:8222/healthz; do sleep 1; done",
   # TCP check: on first start the image runs its setup on a socket-only server first
-  "until podman compose exec -T postgres pg_isready --quiet -h 127.0.0.1 -U postgres; do sleep 1; done",
+  "until {{vars.container_engine}} compose exec -T postgres pg_isready --quiet -h 127.0.0.1 -U postgres; do sleep 1; done",
 ]
 
 [tasks.services-down]
-description = "Stop PostgreSQL and NATS (podman compose)"
-run = "podman compose --profile visual down"
+description = "Stop PostgreSQL, NATS and the browser for the visual tests"
+run = "{{vars.container_engine}} compose --profile visual down"
 
 [tasks.dev]
 description = "Start PostgreSQL and NATS, and run the services and the web app in watch mode"
@@ -33,16 +40,35 @@ run = "pnpm run repl"
 
 [tasks.check]
 description = "Lint, check formatting, type check and run the tests"
+run = [{ task = "lint" }, { task = "format:check" }, { task = "typecheck" }, { task = "test" }]
+
+[tasks.lint]
+description = "Lint the code"
+run = "pnpm run lint"
+
+[tasks."format:check"]
+description = "Check the formatting without changing files"
+run = "pnpm run format:check"
+
+[tasks.typecheck]
+description = "Type check the code"
+run = "pnpm run typecheck"
+
+[tasks.test]
+description = "Run the tests, except the visual ones"
 depends = ["services-up"]
-run = ["pnpm run lint", "pnpm run format:check", "pnpm run typecheck", "pnpm run test"]
+run = "pnpm run test"
 
 [tasks."test:visual"]
 description = "Compare pages with the reference images (add --update-snapshots to replace the images)"
-depends = ["services-up"]
+depends = ["services-up", "browser-up"]
+run = "pnpm run test:visual"
+
+[tasks.browser-up]
+description = "Start the browser for the visual tests and wait until it is ready"
 run = [
-  "podman compose --profile visual up --detach browser",
+  "{{vars.container_engine}} compose --profile visual up --detach browser",
   "until curl --silent --fail --output /dev/null http://localhost:3001; do sleep 1; done",
-  "pnpm run test:visual",
 ]
 
 [tasks.format]
