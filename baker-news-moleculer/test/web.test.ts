@@ -296,6 +296,15 @@ test("shows a post whose author's name has not arrived yet", async () => {
   await post("Fresh bread").getByText("0 points by unknown user").waitFor();
 });
 
+test("the build has no broker in the browser's console", async () => {
+  const body = JSON.stringify({ method: "call", name: "posts.list" });
+  const response = await fetch(`${app.url}/__broker`, { method: "POST", headers: { origin: app.url }, body });
+  assert.equal(response.status, 404);
+
+  await page.goto(app.url, { waitUntil: "networkidle" });
+  assert.equal(await page.evaluate("typeof dev"), "undefined");
+});
+
 test("does not send details of unexpected errors to the browser", async () => {
   await app.services.destroyService("posts");
   try {

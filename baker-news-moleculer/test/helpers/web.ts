@@ -24,8 +24,14 @@ export async function findFreePort() {
   return port;
 }
 
-/** Runs the built web app in its own process, as in production, with real services and an empty database. */
-export async function startWebApp() {
+const productionServer = ["srvx", "serve", "--prod", "--static", "../client", "dist/server/server.js"];
+export const developmentServer = ["vite", "dev"];
+
+/**
+ * Runs the web app in its own process, with real services and an empty database. Uses the built app, as in production,
+ * unless you pass `developmentServer`.
+ */
+export async function startWebApp([command, ...args] = productionServer) {
   // A new namespace keeps it apart from the services of the running app
   const namespace = `test-${randomUUID()}`;
   const database = await createTestDatabase();
@@ -35,9 +41,15 @@ export async function startWebApp() {
 
   const port = await findFreePort();
   const url = `http://localhost:${port}`;
-  const web = spawn("node_modules/.bin/srvx", ["serve", "--prod", "--static", "../client", "dist/server/server.js"], {
+  const web = spawn(`node_modules/.bin/${command}`, args, {
     cwd: "web",
-    env: { ...process.env, PORT: String(port), NAMESPACE: namespace, SESSION_SECRET: "test-secret" },
+    env: {
+      ...process.env,
+      PORT: String(port),
+      NAMESPACE: namespace,
+      SESSION_SECRET: "test-secret",
+      VITE_CACHE_DIR: "node_modules/.vite-test",
+    },
     stdio: ["ignore", "ignore", "inherit"],
   });
 
