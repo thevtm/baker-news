@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import type { PgTable } from "drizzle-orm/pg-core";
 
 import { connect, databaseUrl } from "../../db/index.ts";
 
@@ -29,6 +30,19 @@ export async function createTestDatabase() {
     if (down) await admin.execute(sql`select pg_terminate_backend(pid) from pg_stat_activity where datname = ${name}`);
   }
 
+  /**
+   * Makes every transaction that adds a row to this table fail at the very end, after all its queries have worked.
+   * Returns how to undo it.
+   */
+  async function failCommits(table: PgTable) {
+    await db.execute(sql`
+      create function fail_commit() returns trigger language plpgsql as $$ begin raise 'Commit failed'; end $$`);
+    await db.execute(sql`
+      create constraint trigger fail_commit after insert on ${table} deferrable initially deferred
+      for each row execute function fail_commit()`);
+    return () => db.execute(sql`drop function fail_commit cascade`);
+  }
+
   try {
     await migrate(db, { migrationsFolder: "db/migrations" });
   } catch (error) {
@@ -36,5 +50,5 @@ export async function createTestDatabase() {
     throw error;
   }
 
-  return { db, url: url.href, setOutage, drop };
+  return { db, url: url.href, setOutage, failCommits, drop };
 }

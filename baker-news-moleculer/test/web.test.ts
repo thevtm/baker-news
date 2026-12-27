@@ -108,6 +108,38 @@ test("a vote updates the score in other browsers, and the posts keep their place
   await otherPage.close();
 });
 
+test("a page still gets live scores after another page has closed", async () => {
+  const id = await addPost(app.db, { authorId, title: "Fresh bread" });
+  await openLivePage();
+  const disconnected = page.waitForEvent("requestfailed", (request) => request.url().includes("/updates"));
+  await setHidden(true); // disconnects, as closing the page does
+  await disconnected;
+  await openLivePage();
+  await voteAs(1_000, id, "up");
+  await post("Fresh bread").getByText("1 points").waitFor();
+});
+
+test("a page gets the live scores of its own posts only", async () => {
+  const shownId = await addPost(app.db, { authorId });
+  const otherId = await addPost(app.db, { authorId });
+  const stop = new AbortController();
+  const response = await fetch(`${app.url}/updates?ids=${shownId}`, { signal: stop.signal });
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let received = "";
+  const receive = async (text: string) => {
+    while (!received.includes(text)) received += (await reader.read()).value ?? assert.fail("The stream ended");
+  };
+  try {
+    await receive(`"score":0`);
+    await voteAs(1_000, otherId, "up");
+    await voteAs(1_000, shownId, "up");
+    await receive(`"score":1`);
+    assert.doesNotMatch(received, new RegExp(`"id":${otherId}\\b`));
+  } finally {
+    stop.abort();
+  }
+});
+
 test("ignores a score that arrives after a newer one", async () => {
   const id = await addPost(app.db, { authorId, title: "Fresh bread" });
   const otherId = await addPost(app.db, { authorId, title: "Old bread" });
@@ -164,6 +196,23 @@ test("voting while signed out leads to the sign-in page", async () => {
   assert.deepEqual(await app.db.select().from(postVotes), []);
 });
 
+test("a vote that can't be saved can be tried again", async () => {
+  await addPost(app.db, { authorId, title: "Fresh bread" });
+  await signIn(page, app, "alice");
+  await app.services.destroyService("posts");
+  try {
+    const answered = page.waitForResponse((response) => response.request().method() === "POST");
+    await voteUp("Fresh bread").click();
+    await answered;
+  } finally {
+    startPostsService();
+  }
+  await app.services.waitForServices("posts", 5_000);
+  await post("Fresh bread").getByText("0 points").waitFor();
+  await voteUp("Fresh bread").click(); // waits until the button works again
+  await post("Fresh bread").getByText("1 points").waitFor();
+});
+
 test("explains which usernames are allowed", async () => {
   // Not the shared signIn, which waits until the user is signed in
   await page.goto(`${app.url}/sign-in`, { waitUntil: "networkidle" });
@@ -216,6 +265,21 @@ test("explains what is wrong with a submitted post, and keeps the input", async 
   await submitPost("Warm bread", "https://example.com");
   await page.getByRole("alert").getByText("You are signed out.").waitFor();
   assert.deepEqual(await app.db.select().from(posts), []);
+});
+
+test("a post that can't be saved stays in the form, with a message", async () => {
+  await openSubmitPage();
+  await page.route(
+    (url) => url.pathname.startsWith("/_serverFn"),
+    (route) => route.abort(),
+  );
+  await submitPost("Warm bread", "https://example.com");
+  await page.getByRole("alert").getByText("Something went wrong. Please try again.").waitFor();
+  assert.equal(await page.getByLabel("Title").inputValue(), "Warm bread");
+
+  await page.unrouteAll();
+  await page.getByRole("button", { name: "Submit" }).click();
+  await waitForPostPage();
 });
 
 test("the list is up to date when it is opened after submitting a post", async () => {

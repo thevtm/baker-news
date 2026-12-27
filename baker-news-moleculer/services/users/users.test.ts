@@ -82,6 +82,18 @@ test("does not create an account if its message can't be saved", async () => {
   assert.deepEqual(await database.db.select().from(users).where(eq(users.username, "heidi")), []);
 });
 
+test("sends no message about an account that could not be saved", async () => {
+  await database.db.delete(usersOutbox);
+  const undo = await database.failCommits(users);
+  try {
+    await assert.rejects(signIn("ivan"));
+  } finally {
+    await undo();
+  }
+  assert.deepEqual(await database.db.select().from(users).where(eq(users.username, "ivan")), []);
+  assert.equal(await database.db.$count(usersOutbox), 0);
+});
+
 test("new accounts are normal users, and their role stays private", async () => {
   const frank = await signIn("frank");
   const [row] = await database.db.select({ role: users.role }).from(users).where(eq(users.id, frank.id));
