@@ -1,14 +1,15 @@
 import { Errors, ServiceBroker } from "moleculer";
 
 import config from "../../../moleculer.config.ts";
-import { type Actions, type ActionResult, call, type EventContext, type PostScore } from "../../../services/actions.ts";
+import { type Actions, type ActionResult, call, type EventContext, type Events } from "../../../services/actions.ts";
 import { getSession } from "./cookies.server.ts";
 
-type ScoreListener = (score: PostScore) => void;
+type Listener<Name extends keyof Events> = (data: Events[Name]) => void;
+type Listeners = { [Name in keyof Events]: Set<Listener<Name>> };
 
 // Kept outside this module, because Vite loads the module again after each change in development
-const shared = globalThis as { webBroker?: Promise<ServiceBroker>; scoreListeners?: Set<ScoreListener> };
-const scoreListeners = (shared.scoreListeners ??= new Set());
+const shared = globalThis as { webBroker?: Promise<ServiceBroker>; eventListeners?: Listeners };
+const eventListeners = (shared.eventListeners ??= { "posts.scoreChanged": new Set(), "posts.created": new Set() });
 
 async function startBroker() {
   const broker = new ServiceBroker(config);
@@ -17,7 +18,10 @@ async function startBroker() {
     name: "web",
     events: {
       "posts.scoreChanged"(ctx: EventContext<"posts.scoreChanged">) {
-        for (const listener of scoreListeners) listener(ctx.params);
+        for (const listener of eventListeners["posts.scoreChanged"]) listener(ctx.params);
+      },
+      "posts.created"(ctx: EventContext<"posts.created">) {
+        for (const listener of eventListeners["posts.created"]) listener(ctx.params);
       },
     },
   });
@@ -49,8 +53,9 @@ export async function callService<Name extends keyof Actions>(
   }
 }
 
-/** Calls the listener for each score that changes, once the server has called a service. Returns how to stop it. */
-export function onScoreChange(listener: ScoreListener) {
-  scoreListeners.add(listener);
-  return () => void scoreListeners.delete(listener);
+/** Calls the listener for each event with this name, once the server has called a service. Returns how to stop it. */
+export function onEvent<Name extends keyof Events>(name: Name, listener: Listener<Name>) {
+  const listeners: Set<Listener<Name>> = eventListeners[name];
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
 }
