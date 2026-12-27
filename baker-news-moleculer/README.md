@@ -62,6 +62,21 @@ The page has no sign-in and can act as any user, so it is only for development. 
 computer, and refuses requests from other websites. `pnpm run start` doesn't start it. The metrics, tracing and logs
 pages stay empty, because the services don't send that data.
 
+### Broker in the browser's console
+
+While `mise run dev` runs, you can also call the services from the console of your browser's developer tools, on any page
+of the web app:
+
+```js
+help(); // list the actions and their parameters
+await actions.posts.list({ page: 1 });
+await broker.call("posts.list", { page: 1 }); // the same
+await actions.posts.vote({ id: 1, vote: "up" }, { meta: { user: { id: 1 } } }); // as the user with this ID
+await broker.emit("posts.scoreChanged", { id: 1, score: 5, scoreVersion: 100 });
+```
+
+See [how it works](docs/web-app.md#broker-in-the-browsers-console).
+
 ### Run services in separate processes
 
 The services find each other through NATS, so you can run each one in its own terminal:

@@ -29,7 +29,7 @@ async function startBroker() {
 }
 
 /** Joins the Moleculer network as a node at the first call, and stays connected. */
-function getBroker() {
+export function getBroker() {
   return (shared.webBroker ??= startBroker());
 }
 
