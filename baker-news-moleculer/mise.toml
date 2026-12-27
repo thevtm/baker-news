@@ -19,7 +19,7 @@ run = [
 
 [tasks.services-down]
 description = "Stop PostgreSQL and NATS (podman compose)"
-run = "podman compose down"
+run = "podman compose --profile visual down"
 
 [tasks.dev]
 description = "Start PostgreSQL and NATS, and run the services and the web app in watch mode"
@@ -35,6 +35,15 @@ run = "pnpm run repl"
 description = "Lint, check formatting, type check and run the tests"
 depends = ["services-up"]
 run = ["pnpm run lint", "pnpm run format:check", "pnpm run typecheck", "pnpm run test"]
+
+[tasks."test:visual"]
+description = "Compare pages with the reference images (add --update-snapshots to replace the images)"
+depends = ["services-up"]
+run = [
+  "podman compose --profile visual up --detach browser",
+  "until curl --silent --fail --output /dev/null http://localhost:3001; do sleep 1; done",
+  "pnpm run test:visual",
+]
 
 [tasks.format]
 description = "Format the code"

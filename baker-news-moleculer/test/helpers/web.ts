@@ -1,0 +1,57 @@
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { type AddressInfo, createServer } from "node:net";
+
+import { natsUrl } from "../../moleculer.config.ts";
+import PostsService from "../../services/posts/posts.service.ts";
+import UsersService from "../../services/users/users.service.ts";
+import { startBrokerWith } from "./broker.ts";
+import { createTestDatabase } from "./database.ts";
+
+export type WebApp = Awaited<ReturnType<typeof startWebApp>>;
+
+async function findFreePort() {
+  const server = createServer().listen(0);
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  server.close();
+  await once(server, "close");
+  return port;
+}
+
+/** Runs the built web app in its own process, as in production, with real services and an empty database. */
+export async function startWebApp() {
+  // A new namespace keeps it apart from the services of the running app
+  const namespace = `test-${randomUUID()}`;
+  const database = await createTestDatabase();
+  const transporter = { type: "NATS", options: { url: natsUrl } } as const;
+  const services = await startBrokerWith({ namespace, transporter }, database.url, PostsService, UsersService);
+
+  const port = await findFreePort();
+  const url = `http://localhost:${port}`;
+  const web = spawn("node_modules/.bin/srvx", ["serve", "--prod", "--static", "../client", "dist/server/server.js"], {
+    cwd: "web",
+    env: { ...process.env, PORT: String(port), NAMESPACE: namespace, SESSION_SECRET: "test-secret" },
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+
+  async function stop() {
+    if (web.exitCode === null) {
+      web.kill();
+      await once(web, "exit");
+    }
+    await services.stop();
+    await database.drop();
+  }
+
+  while (!(await fetch(url).catch(() => null))) {
+    if (web.exitCode !== null) {
+      await stop();
+      throw new Error("The web app stopped");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
+  return { url, db: database.db, databaseUrl: database.url, services, stop };
+}

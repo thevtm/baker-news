@@ -33,6 +33,7 @@ Other tasks (`mise tasks` lists them all):
 ```sh
 mise run repl          # open a REPL connected to the running services (try `nodes` or `call posts.list`)
 mise run check         # lint, check formatting, type check and run the tests
+mise run test:visual   # compare pages with their reference images
 mise run format        # format the code
 mise run services-down # stop PostgreSQL and NATS
 ```
@@ -116,6 +117,22 @@ mise run db:migrate  # apply it
 
 Tests that need a database create their own and drop it afterwards, so your data is not touched.
 See [test/helpers/database.ts](test/helpers/database.ts).
+
+### Visual tests
+
+`mise run test:visual` takes screenshots of the main page and compares them with the reference images in
+[test/visual/screenshots](test/visual/screenshots). GitHub runs these tests for each pull request too.
+
+If a test fails, run `pnpm exec playwright show-report` to see what changed. On GitHub, the same report is in the
+`visual-test-report` artifact of the run. If the change is intended, replace the reference images and commit them:
+
+```sh
+mise run test:visual --update-snapshots
+```
+
+The browser runs in a container (`browser` in [compose.yml](compose.yml)), because fonts differ between computers. The
+first run downloads it, which is about 1 GB. When you update `@playwright/test`, update both versions in `compose.yml`
+as well.
 
 ## Events or channels?
 

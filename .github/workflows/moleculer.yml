@@ -37,3 +37,15 @@ jobs:
           until docker compose exec -T postgres pg_isready --quiet -h 127.0.0.1 -U postgres; do sleep 1; done
           until curl --silent --fail --output /dev/null http://localhost:8222/healthz; do sleep 1; done
       - run: pnpm run test
+
+      - name: Start the browser for the visual tests
+        run: |
+          docker compose --profile visual up --detach browser
+          until curl --silent --fail --output /dev/null http://localhost:3001; do sleep 1; done
+      - run: pnpm run test:visual
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: visual-test-report
+          path: baker-news-moleculer/playwright-report
+          if-no-files-found: ignore

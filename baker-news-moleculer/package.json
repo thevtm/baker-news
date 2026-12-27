@@ -15,6 +15,7 @@
     "repl": "pnpm run runner --repl",
     "typecheck": "tsc && tsc -p web",
     "test": "pnpm run build && node --test \"test/**/*.test.ts\"",
+    "test:visual": "pnpm run build && playwright test",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
@@ -32,13 +33,13 @@
   },
   "devDependencies": {
     "@faker-js/faker": "^10.6.0",
+    "@playwright/test": "1.63.0",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
     "oxfmt": "^0.84.0",
     "oxlint": "^1.99.0",
     "oxlint-tsgolint": "^7.1.2000",
-    "playwright": "1.63.0",
     "typescript": "^7.1.2"
   }
 }
