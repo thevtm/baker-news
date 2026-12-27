@@ -43,7 +43,7 @@ function PostPage() {
   // router can also load the list by itself, and that list can be from just before a new comment. So they stay here.
   const [added, setAdded] = createSignal<Comment[]>(() => (view(), []));
   const comments = createMemo(() => withAdded(data().comments, added()));
-  const live = createLiveUpdates(() => [data().post]);
+  const liveScores = createLiveUpdates(() => [data().post]);
 
   /** Saves a comment, or a reply to `parent`, and shows it. Returns an error message if the text is not allowed. */
   async function addComment(content: string, parent?: Comment) {
@@ -71,7 +71,7 @@ function PostPage() {
     <div class="py-1">
       <PostItem
         post={data().post}
-        liveScore={live.scores[data().post.id]}
+        liveScore={liveScores[data().post.id]}
         addedComments={comments().length - data().comments.length}
         signedIn={signedIn()}
       />

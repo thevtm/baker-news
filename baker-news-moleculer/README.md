@@ -2,7 +2,7 @@
 
 A Hacker News clone built to learn microservices with [Moleculer](https://moleculer.services/).
 
-**Status**: work in progress. You can sign in, submit posts, list them, vote on them, see their scores change live, get a notice about new posts, and read, write and vote on comments.
+**Status**: work in progress. You can sign in, submit posts, list them, vote on them, see their scores change live, and read, write and vote on comments.
 
 ## Overview
 
@@ -108,9 +108,8 @@ in with it. The session cookie is signed, which stops people from changing it to
 
 ### Submitting a post
 
-After someone submits a post on `/submit`, the main page opens with that post in the "New posts" section above the list.
-It needs this place because it starts at 0 points, so in the list it could be on a later page. The post's ID is in the
-address (`/?submitted=12`), so a reload keeps it there. A click on "Baker News" opens the normal list.
+After someone submits a post on `/submit`, the page of that post opens, where people can comment on it. The post starts at
+0 points, so in the list it can be on a later page. Other people see it when they load the list again.
 
 ### Live updates
 
@@ -130,13 +129,6 @@ Events can get lost or arrive in the wrong order. Two things make pages end up w
 
 If the web server itself misses an event, the page shows the old score until the next vote on that post or the next
 connection.
-
-New posts use the same stream. The `posts` service broadcasts `posts.created`, and the first page of the list shows a
-"Show new posts" button. A click loads the posts created since the list was loaded and shows them, at most the 30 newest,
-in a "New posts" section above the list. They need their own section because the list puts the highest score first: a new
-post starts at 0, so in the list it could be on a later page. After a reload, these posts are in their normal place.
-
-Each connection also starts with the ID of the newest post, so a page that was hidden finds out about the posts it missed.
 
 ## Database
 

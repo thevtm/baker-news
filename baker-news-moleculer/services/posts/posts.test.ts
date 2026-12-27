@@ -14,8 +14,6 @@ let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let broker: ServiceBroker;
 /** The scores that the posts service sent in events. */
 let sentScores: PostScore[];
-/** The IDs of new posts that it sent in events. */
-let sentPostIds: number[];
 
 before(async () => {
   database = await createTestDatabase();
@@ -23,7 +21,6 @@ before(async () => {
     name: "listener",
     events: {
       "posts.scoreChanged": (ctx: EventContext<"posts.scoreChanged">) => void sentScores.push(ctx.params),
-      "posts.created": (ctx: EventContext<"posts.created">) => void sentPostIds.push(ctx.params.id),
     },
   });
   const names = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, username: `user-${i + 1}` }));
@@ -37,7 +34,6 @@ after(async () => {
 
 beforeEach(async () => {
   sentScores = [];
-  sentPostIds = [];
   await database.db.delete(postVotes);
   await database.db.delete(posts);
 });
@@ -136,49 +132,7 @@ test("returns one post, as it is in the list", async () => {
 });
 
 test("an empty list works", async () => {
-  assert.deepEqual(await list(), { posts: [], page: 1, hasMore: false, latestId: 0 });
-  assert.equal(await call(broker, "posts.getLatestId", {}), 0);
-});
-
-test("the list includes the ID of the newest post, also when that post is on another page", async () => {
-  for (let i = 0; i < 30; i++) await addPost(database.db, { score: 1 });
-  const id = await addPost(database.db);
-
-  const { posts, latestId } = await list();
-  assert.equal(latestId, id);
-  assert.ok(posts.every((post) => post.id < id));
-  assert.equal(await call(broker, "posts.getLatestId", {}), id);
-});
-
-test("lists the posts created after another one, newest first", async () => {
-  const afterId = await addPost(database.db, { score: 5 });
-  const first = await addPost(database.db, { score: 3, authorId: 7 });
-  const second = await addPost(database.db);
-  await vote(first, "up", 2);
-
-  const listNew = (afterId: number) => call(broker, "posts.listNew", { afterId }, as(2));
-  const newPosts = await listNew(afterId);
-  assert.deepEqual(
-    newPosts.map((post) => [post.id, post.score, post.vote]),
-    [
-      [second, 0, "none"],
-      [first, 4, "up"],
-    ],
-  );
-  // The posts look the same as in the list
-  assert.deepEqual(newPosts[1], (await list(1, 2)).posts[1]);
-  assert.deepEqual(await listNew(second), []);
-
-  for (let i = 0; i < 30; i++) await addPost(database.db);
-  const page = await listNew(afterId);
-  assert.equal(page.length, 30);
-  assert.ok(page.every((post) => post.id > second));
-});
-
-test("tells other services about a new post", async () => {
-  const { id } = await create("Fresh bread");
-  await assert.rejects(create("a"));
-  assert.deepEqual(sentPostIds, [id]);
+  assert.deepEqual(await list(), { posts: [], page: 1, hasMore: false });
 });
 
 test("shows only your own vote", async () => {
@@ -374,11 +328,7 @@ test("rejects invalid input", async () => {
     await assert.rejects(broker.call("posts.get", { id }), { code: 422 }, `id ${id}`);
   }
 
-  for (const afterId of [-1, 1.5, 2 ** 31, "1", undefined]) {
-    await assert.rejects(broker.call("posts.listNew", { afterId }), { code: 422 }, `afterId ${afterId}`);
-  }
-
-  for (const ids of [[], [0], [1.5], ["1"], [null], Array(61).fill(1), undefined]) {
+  for (const ids of [[], [0], [1.5], ["1"], [null], Array(31).fill(1), undefined]) {
     await assert.rejects(broker.call("posts.getScores", { ids }), { code: 422 }, `ids ${JSON.stringify(ids)}`);
   }
 

@@ -1,6 +1,5 @@
 import { type Page, test } from "@playwright/test";
 
-import { call } from "../../services/actions.ts";
 import { posts, postVotes } from "../../services/posts/schema.ts";
 import { users } from "../../services/users/schema.ts";
 import { addPost, addUser } from "../helpers/broker.ts";
@@ -49,23 +48,6 @@ test("signed in, with votes", async ({ page }) => {
   await signIn(page, app, "alice");
   await openMainPage(page);
   await expectScreenshot(page, "main-page/signed-in.png");
-});
-
-test("a notice for a new post, and the post after a click", async ({ page }) => {
-  await addPostWithAge("Fresh bread", 2, 1);
-  await addPostWithAge("Old bread", 1, 2);
-  await openMainPage(page);
-
-  const params = { title: "Warm bread", url: "https://example.com" };
-  await call(app.services, "posts.create", params, { meta: { user: { id: userId } } });
-  const notice = page.getByRole("button", { name: "Show new posts" });
-  await notice.waitFor();
-  await expectScreenshot(page, "main-page/new-posts-notice.png");
-
-  await notice.click();
-  await page.getByRole("region", { name: "New posts" }).getByText("Warm bread").waitFor();
-  await notice.waitFor({ state: "detached" });
-  await expectScreenshot(page, "main-page/new-posts.png");
 });
 
 test("a new score after another person votes", async ({ page, browser }) => {
