@@ -88,3 +88,12 @@ run = "pnpm run db:migrate"
 description = "Add sample users, posts and votes to the database"
 depends = ["db:migrate"]
 run = "pnpm run db:seed"
+
+[tasks."db:reset"]
+description = "Delete all stored data in PostgreSQL and NATS, start them again and migrate the database"
+confirm = "Delete all local PostgreSQL and NATS data? Stop the app first."
+run = [
+  # NATS too: messages left in it would reach the new database
+  "{{vars.container_engine}} compose --profile visual down --volumes",
+  { task = "db:migrate" },
+]
