@@ -1,5 +1,7 @@
 import { index, integer, pgSchema, primaryKey, timestamp, varchar } from "drizzle-orm/pg-core";
 
+import { handledMessagesTable } from "../../db/handled-messages.ts";
+
 /** Tables of the posts service. Other services must call its actions instead of reading these. */
 export const postsSchema = pgSchema("posts");
 
@@ -17,6 +19,8 @@ export const posts = postsSchema.table(
     score: integer().notNull().default(0),
     // Goes up by 1 with every change of the score, so that the newest of two scores is known.
     scoreVersion: integer("score_version").notNull().default(0),
+    // Comments belong to another service, which sends a message about each new one.
+    commentCount: integer("comment_count").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   // The order of the post list. PostgreSQL uses the index only if it sorts nulls the same way as the query,
@@ -58,3 +62,6 @@ export const authors = postsSchema.table("authors", {
   id: integer().primaryKey(),
   username: varchar({ length: 255 }).notNull(),
 });
+
+/** Messages that the posts service has handled, for those that must not be handled twice. */
+export const postsHandledMessages = handledMessagesTable(postsSchema);

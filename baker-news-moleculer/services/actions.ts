@@ -17,6 +17,8 @@ export type Post = PostScore & {
   author: { id: number; username: string | null };
   /** The signed-in user's vote. Always "none" when signed out. */
   vote: Vote;
+  /** Includes replies. A new comment counts once its message reaches the posts service. */
+  commentCount: number;
 };
 export type PostPage = {
   posts: Post[];
@@ -26,12 +28,38 @@ export type PostPage = {
   latestId: number;
 };
 
+export type CommentScore = { id: number; score: number };
+export type Comment = CommentScore & {
+  /** The comment that this one replies to, or null if it replies to the post. */
+  parentId: number | null;
+  /** The number of comments above it in the thread: 0 for a comment on the post itself, 1 for a reply to that. */
+  depth: number;
+  /** Plain text. It can contain HTML that must not be shown as HTML. */
+  content: string;
+  /** An ISO 8601 date, as in `Post`. */
+  createdAt: string;
+  /** The name is null until the message about the new account reaches the comments service. */
+  author: { id: number; username: string | null };
+  /** The signed-in user's vote. Always "none" when signed out. */
+  vote: Vote;
+};
+export type CommentPage = {
+  /** Each comment comes right before its replies, so a page can start in the middle of a thread. */
+  comments: Comment[];
+  page: number;
+  hasMore: boolean;
+};
+
 /**
  * The input and output of every action that this project defines. Moleculer doesn't link an action's name to its types,
  * so use the helpers below instead of `ctx.call` and `Context`. TypeScript then catches wrong names and inputs.
  */
 export interface Actions {
+  "comments.list": { params: { postId: number; page?: number }; result: CommentPage };
+  "comments.create": { params: { postId: number; parentId?: number; content: string }; result: { id: number } };
+  "comments.vote": { params: { id: number; vote: Vote }; result: CommentScore & { vote: Vote } };
   "posts.list": { params: { page?: number }; result: PostPage };
+  "posts.get": { params: { id: number }; result: Post };
   "posts.listNew": { params: { afterId: number }; result: Post[] };
   "posts.getLatestId": { params: object; result: number };
   "posts.getScores": { params: { ids: number[] }; result: PostScore[] };
@@ -53,6 +81,8 @@ export interface Events {
 export interface Messages {
   /** Someone signed in for the first time. */
   "users.created": User;
+  /** Someone commented on a post or replied to a comment. */
+  "comments.created": { id: number; postId: number };
 }
 
 /** Data that travels with a request through every service it reaches. */
