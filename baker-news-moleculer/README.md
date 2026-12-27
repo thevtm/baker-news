@@ -43,7 +43,8 @@ mise run db:reset      # delete all data in PostgreSQL and NATS, and start with 
 ```
 
 Stop the app before you run `db:reset`. The task asks you to confirm, because you can't get the data back. Run
-`mise run db:seed` afterwards if you want sample data.
+`mise run db:seed` afterwards if you want sample data. Then sign out in your browser and sign in again: user IDs start
+again from 1, so your old session could belong to another user. The task doesn't run while `DATABASE_URL` is set.
 
 ### Run services in separate processes
 

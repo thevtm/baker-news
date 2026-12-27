@@ -93,6 +93,8 @@ run = "pnpm run db:seed"
 description = "Delete all stored data in PostgreSQL and NATS, start them again and migrate the database"
 confirm = "Delete all local PostgreSQL and NATS data? Stop the app first."
 run = [
+  # The migrations would go to that address instead of the database that was just emptied
+  'if [ -n "$DATABASE_URL" ]; then echo "Unset DATABASE_URL first: db:reset only works on the local database" >&2; exit 1; fi',
   # NATS too: messages left in it would reach the new database
   "{{vars.container_engine}} compose --profile visual down --volumes",
   { task = "db:migrate" },
