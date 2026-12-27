@@ -2,7 +2,7 @@
 
 A Hacker News clone built to learn microservices with [Moleculer](https://moleculer.services/).
 
-**Status**: work in progress. You can sign in, list posts, vote on them, see their scores change live and get a notice about new posts. You can't submit posts or comment on the page yet, but the services can do both.
+**Status**: work in progress. You can sign in, submit posts, list them, vote on them, see their scores change live and get a notice about new posts. You can't comment on the page yet, but the services can store comments.
 
 ## Overview
 
@@ -101,8 +101,14 @@ project it imports only `services/actions.ts` and `moleculer.config.ts`.
 
 TanStack Start's support for Solid 2 is still a release candidate, so those versions are pinned exactly.
 
-Anyone can list posts, but only signed-in users can vote. There are no passwords, so anyone who knows a username can sign
+Anyone can list posts, but only signed-in users can vote and submit posts. There are no passwords, so anyone who knows a username can sign
 in with it. The session cookie is signed, which stops people from changing it to become another user.
+
+### Submitting a post
+
+After someone submits a post on `/submit`, the main page opens with that post in the "New posts" section above the list.
+It needs this place because it starts at 0 points, so in the list it could be on a later page. The post's ID is in the
+address (`/?submitted=12`), so a reload keeps it there. A click on "Baker News" opens the normal list.
 
 ### Live updates
 
@@ -126,7 +132,7 @@ connection.
 New posts use the same stream. The `posts` service broadcasts `posts.created`, and the first page of the list shows a
 "Show new posts" button. A click loads the posts created since the list was loaded and shows them, at most the 30 newest,
 in a "New posts" section above the list. They need their own section because the list puts the highest score first: a new
-post starts at 0, so in the list it could be on a later page. After a reload, each post is in its normal place.
+post starts at 0, so in the list it could be on a later page. After a reload, these posts are in their normal place.
 
 Each connection also starts with the ID of the newest post, so a page that was hidden finds out about the posts it missed.
 
@@ -160,7 +166,7 @@ See [test/helpers/database.ts](test/helpers/database.ts).
 
 ### Visual tests
 
-`mise run test:visual` takes screenshots of the main page, also after live updates, and compares them with the reference
+`mise run test:visual` takes screenshots of the main page, also after live updates, and of the submit page, and compares them with the reference
 images in [test/visual/screenshots](test/visual/screenshots).
 
 If a test fails, run `pnpm exec playwright show-report` to see what changed. On GitHub, the same report is in the

@@ -30,6 +30,8 @@ export function Header(props: { user: User | null }) {
         >
           {(user) => (
             <div class="mr-2 flex gap-1">
+              <Link to="/submit">Submit</Link>
+              <span aria-hidden="true">|</span>
               <span>{user().username}</span>
               <span aria-hidden="true">|</span>
               <button type="button" onClick={handleSignOut}>

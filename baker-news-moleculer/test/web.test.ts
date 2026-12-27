@@ -284,6 +284,89 @@ test("explains which usernames are allowed", async () => {
   assert.equal(page.url(), `${app.url}/sign-in`);
 });
 
+async function openSubmitPage() {
+  await signIn("alice");
+  await page.getByRole("link", { name: "Submit" }).click();
+  await page.getByRole("heading", { name: "Submit a post" }).waitFor();
+}
+
+async function submitPost(title: string, url: string) {
+  await page.getByLabel("Title").fill(title);
+  await page.getByLabel("Link").fill(url);
+  await page.getByRole("button", { name: "Submit" }).click();
+}
+
+const newPosts = () => page.getByRole("region", { name: "New posts" });
+
+test("a submitted post is above the list, until the list is opened again", async () => {
+  for (let score = 31; score > 0; score--) await addPost(app.db, { authorId, title: `Post ${score}.`, score });
+  await openSubmitPage();
+  await submitPost("Warm bread", "https://example.com/bread");
+
+  await newPosts().getByText("Warm bread").waitFor();
+  assert.equal(await newPosts().getByRole("listitem").count(), 1);
+  assert.equal(await page.getByRole("listitem").count(), 31);
+
+  // A reload keeps it. A newer post by someone else joins it after a click on the notice
+  await page.reload({ waitUntil: "networkidle" });
+  await newPosts().getByText("Warm bread").waitFor();
+  assert.equal(await notice().count(), 0);
+  await createPost("Fresh bread");
+  await notice().click();
+  await newPosts().getByText("Fresh bread").waitFor();
+  assert.equal(await newPosts().getByRole("listitem").count(), 2);
+
+  await page.getByRole("link", { name: "Baker News" }).click();
+  await newPosts().waitFor({ state: "detached" });
+  assert.equal(await page.getByRole("listitem").count(), 30);
+  assert.equal(await page.getByText("Warm bread").count(), 0);
+});
+
+test("a submitted post that is also on this page of the list is shown once", async () => {
+  await addPost(app.db, { authorId, title: "Old bread", score: 1 });
+  await openSubmitPage();
+  await submitPost("Warm bread", "https://example.com/bread");
+  await newPosts().getByText("Warm bread").waitFor();
+  assert.equal(await page.getByRole("listitem").count(), 2);
+
+  // A newer post that someone else created before a reload is in the list, so there is no notice for it
+  await createPost("Fresh bread");
+  await page.reload({ waitUntil: "networkidle" });
+  assert.equal(await page.getByRole("listitem").count(), 3);
+  assert.equal(await notice().count(), 0);
+
+  await page.getByRole("link", { name: "Baker News" }).click();
+  await newPosts().waitFor({ state: "detached" });
+  await post("Warm bread").waitFor();
+  assert.equal(await page.getByRole("listitem").count(), 3);
+});
+
+test("explains what is wrong with a submitted post, and keeps the input", async () => {
+  await openSubmitPage();
+  await submitPost(" abc ", "https://example.com");
+  await page.getByRole("alert").getByText("Use a title with 5 to 255 characters.").waitFor();
+  await submitPost("Warm bread", "ftp://example.com");
+  await page.getByRole("alert").getByText("Use a link that starts with http:// or https://.").waitFor();
+  await submitPost("Warm bread", `https://example.com/${"a".repeat(2048)}`);
+  await page.getByRole("alert").getByText("Use a link with at most 2,048 characters.").waitFor();
+  assert.equal(await page.getByLabel("Title").inputValue(), "Warm bread");
+  assert.deepEqual(await app.db.select().from(posts), []);
+
+  // For example, the session has expired or another tab signed out
+  await page.context().clearCookies();
+  await submitPost("Warm bread", "https://example.com");
+  await page.getByRole("alert").getByText("You are signed out.").waitFor();
+  assert.deepEqual(await app.db.select().from(posts), []);
+});
+
+test("the submit page asks signed-out people to sign in", async () => {
+  await page.goto(`${app.url}/submit`, { waitUntil: "networkidle" });
+  assert.equal(await page.getByRole("link", { name: "Submit" }).count(), 0);
+  assert.equal(await page.getByLabel("Title").count(), 0);
+  await page.getByRole("main").getByRole("link", { name: "Sign in" }).click();
+  await page.getByLabel("Username").waitFor();
+});
+
 test("shows more posts on the next page", async () => {
   for (let score = 31; score > 0; score--) await addPost(app.db, { authorId, title: `Post ${score}.`, score });
   await page.goto(app.url, { waitUntil: "networkidle" });
@@ -299,7 +382,9 @@ test("the server sends complete pages, also without JavaScript", async () => {
   await addPost(app.db, { authorId, title: "Fresh bread" });
   const html = await (await fetch(app.url)).text();
   assert.match(html, /Fresh bread/);
-  assert.equal((await fetch(`${app.url}/?page=abc`)).status, 200);
+  for (const search of ["page=abc", "submitted=abc", "submitted=2147483647", "submitted=2147483648"]) {
+    assert.equal((await fetch(`${app.url}/?${search}`)).status, 200, search);
+  }
   assert.equal((await fetch(`${app.url}/missing`)).status, 404);
 });
 
