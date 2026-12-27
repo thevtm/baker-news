@@ -7,10 +7,29 @@ import { posts, postVotes } from "./schema.ts";
 
 const PAGE_SIZE = 30;
 const MAX_INTEGER = 2 ** 31 - 1; // of a PostgreSQL integer
+const MAX_URL_LENGTH = 2048; // of the column
 
 const voteValues = { up: 1, none: 0, down: -1 };
 
 const scoreColumns = { id: posts.id, score: posts.score, scoreVersion: posts.scoreVersion };
+
+/**
+ * Checks a link and returns it as the URL parser writes it, so that the saved link is exactly the one that was checked.
+ * The page shows it as a link, so other kinds, such as "javascript:", must not get in.
+ */
+function checkUrl(value: unknown, errors: { type: string; expected?: unknown; actual: unknown }[]) {
+  if (typeof value !== "string") return value; // the "string" type reports this
+  const url = URL.parse(value);
+  if (!url || !["http:", "https:"].includes(url.protocol)) {
+    errors.push({ type: "url", actual: value });
+    return value;
+  }
+  // The parser can make a link longer, because it encodes some characters
+  if (url.href.length > MAX_URL_LENGTH) {
+    errors.push({ type: "stringMax", expected: MAX_URL_LENGTH, actual: url.href.length });
+  }
+  return url.href;
+}
 
 /** Posts and the votes on them. */
 const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
@@ -72,17 +91,7 @@ const PostsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
     create: {
       params: {
         title: { type: "string", trim: true, min: 5, max: 255 },
-        url: {
-          type: "string",
-          trim: true,
-          max: 2048,
-          // The page uses it as a link, so other kinds, such as "javascript:", must not get in
-          pattern: /^https?:\/\/\S+$/i,
-          custom(value: unknown, errors: { type: string; actual: unknown }[]) {
-            if (typeof value === "string" && !URL.canParse(value)) errors.push({ type: "url", actual: value });
-            return value;
-          },
-        },
+        url: { type: "string", custom: checkUrl },
       },
       async handler(ctx: ActionContext<"posts.create">): ActionResult<"posts.create"> {
         const { title, url } = ctx.params;

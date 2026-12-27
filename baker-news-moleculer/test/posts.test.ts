@@ -232,6 +232,20 @@ test("creates a post by the signed-in user", async () => {
   assert.ok(Math.abs(Date.parse(createdAt) - before) < 60_000, createdAt);
 });
 
+test("saves links the way the URL parser writes them", async () => {
+  const links = [
+    ["HTTPS://Example.com", "https://example.com/"],
+    ["https:example.com", "https://example.com/"], // a browser would read this as a path on our own site
+    ["https://example.com/a b\u0000c", "https://example.com/a%20b%00c"],
+    ["https://example.com/caf\u00e9", "https://example.com/caf%C3%A9"],
+  ] as const;
+  for (const [link, saved] of links) {
+    const { id } = await create("A post", link);
+    const post = (await list()).posts.find((post) => post.id === id);
+    assert.equal(post?.url, saved);
+  }
+});
+
 test("ignores an author sent as input", async () => {
   const params = { title: "A post", url: "https://example.com", authorId: 8, score: 100 };
   await broker.call("posts.create", params, as(7));
@@ -267,12 +281,14 @@ test("checks the title and link of a new post", async () => {
     { url: `${longestUrl}a` },
     { url: "" },
     { url: "example.com" },
-    { url: "https:example.com" },
     { url: "https://" },
     { url: "https://exa mple.com" },
+    { url: `https://example.com/${"é".repeat(1000)}` }, // too long once encoded
     { url: "https://example.com:port" },
     { url: "ftp://example.com" },
     { url: "javascript:alert(1)//https://example.com" },
+    { url: " java\nscript:alert(1)" },
+    { url: "data:text/html,hello" },
     { url: 1 },
     { url: undefined },
   ];
