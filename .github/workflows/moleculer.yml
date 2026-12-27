@@ -1,8 +1,8 @@
 name: Moleculer
 
 on:
+  # For every pull request, whatever it changes. A required check that is skipped by `paths` would block the merge.
   pull_request:
-    paths: ["baker-news-moleculer/**", ".github/workflows/moleculer.yml"]
   push:
     branches: [master]
     paths: ["baker-news-moleculer/**", ".github/workflows/moleculer.yml"]
@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   check:
+    name: Moleculer checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:

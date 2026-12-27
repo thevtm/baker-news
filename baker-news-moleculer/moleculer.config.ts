@@ -10,6 +10,9 @@ const config: BrokerOptions = {
   // Calls and events between nodes. Not stored: a service that is down misses them.
   transporter: { type: "NATS", options: { url: natsUrl } },
 
+  // A call fails after 5 seconds without an answer. By default it would wait forever, for example for a stuck database.
+  requestTimeout: 5_000,
+
   // Channels: messages stored in NATS JetStream until a service handles them. A message whose handler
   // fails 3 times moves to the FAILED_MESSAGES channel. Without that, it would be deleted.
   middlewares: [

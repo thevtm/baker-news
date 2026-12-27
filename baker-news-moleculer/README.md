@@ -113,6 +113,8 @@ mise run db:migrate  # apply it
 - **Service tests** run one service, with fake versions of the services that it calls.
 - **Web tests** use the built web app in a real browser, with [Playwright](https://playwright.dev/), real services and
   real NATS.
+- **Start test** runs `pnpm run start`, and checks that the page works and doesn't wait forever for a stuck database.
+- **Migration test** fails if you change a `schema.ts` file without creating a migration.
 - **Message tests** use real NATS, because the in-memory replacement does not retry messages or keep failed ones.
 
 Tests that need a database create their own and drop it afterwards, so your data is not touched.
