@@ -12,7 +12,7 @@ a change to one never needs a change to another.
 
 Start commit messages with the version, such as `moleculer: Check for dead code with Knip` (or `go:`, `ts:`, `rb:`).
 
-The rest is about `baker-news-moleculer`. Run its commands in that folder.
+The rest is about `baker-news-moleculer`. Run its commands in that folder. The paths below start there too.
 
 ## Before you finish
 
@@ -59,4 +59,5 @@ Without mise, use Node 24 and pnpm 12, start PostgreSQL and NATS with `docker co
 - When you fix a bug, first write a test that fails because of it.
 - Use the helpers in `test/helpers`. Each test file creates its own database and NATS namespace, so files can run at the
   same time.
-- Run one file with `node --test <file>`. Tests in a browser use the built web app, so run `pnpm run build` first.
+- Run one file with `node --test <file>`. `test/web.test.ts`, `test/post-page.test.ts` and `test/start.test.ts` use the
+  built web app, so run `pnpm run build` first.
