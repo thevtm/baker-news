@@ -24,6 +24,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "node db/seed.ts",
+    "hotspots": "node hotspots/report.ts",
     "messages:failed": "node messages/failed.ts list",
     "messages:replay": "node messages/failed.ts replay"
   },

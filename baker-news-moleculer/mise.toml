@@ -63,6 +63,10 @@ run = "pnpm run typecheck"
 description = "Look for unused files, exports and dependencies"
 run = "pnpm run dead-code"
 
+[tasks.hotspots]
+description = "Rank the files and folders that change often and are complex (add --since, --top or --tests)"
+run = "pnpm run hotspots"
+
 [tasks.test]
 description = "Run the tests, except the visual ones"
 depends = ["services-up"]

@@ -1,0 +1,42 @@
+# Hotspots
+
+Part of the documentation of [Baker News (Moleculer)](../README.md).
+
+`mise run hotspots` ranks the files and folders that change often and are also complex. Problems tend to gather there, so
+they are the first places to consider for a rewrite. It is only a report: no check uses it, and it never fails a build.
+It doesn't need PostgreSQL, NATS, Podman or Docker.
+
+```sh
+mise run hotspots                        # the whole history
+mise run hotspots --since "3 months ago" # only recent commits
+mise run hotspots --top 5                # fewer rows (15 by default)
+mise run hotspots --tests                # also the tests
+```
+
+## What the columns mean
+
+- **Commits**: how many commits changed the file. Merges and moves without other changes don't count. If a file was
+  renamed, the commits under its old name count too.
+- **Complexity**: 1, plus 1 for each branch in the code, such as an `if`, a loop, a `&&` or a `??`. The report adds up all
+  functions, so a long file of simple functions can score higher than one hard function. It uses the
+  [complexity rule](https://oxc.rs/docs/guide/usage/linter/rules/eslint/complexity) of Oxlint, which reads TypeScript and
+  TSX.
+- **Score**: commits × complexity. Compare it only within one report, because it grows with the history.
+- **Lines changed**: lines added plus lines removed. It is not part of the score.
+- **Most complex function**: its own complexity, and where it starts.
+
+A folder doesn't include its subfolders. A commit that changes three files in a folder counts once for that folder.
+
+## How to use it
+
+A high score is a reason to look, not a reason to rewrite. First read the file and its history
+(`git log --follow -p <file>`):
+
+- **Many changes for new features** are normal for a file at the center of the app.
+- **Many fixes in the same place** suggest that the design doesn't fit. Consider rewriting the file.
+- **One very complex function in a simple file**: rewrite only that function.
+- **A folder with a high score, but no file that stands out**: the files may be split in the wrong places. Look at which
+  ones always change together.
+
+The report doesn't see branches inside SQL, or a design that is hard to follow without having many branches. Files such as
+`schema.ts` therefore always have a complexity of 1.
