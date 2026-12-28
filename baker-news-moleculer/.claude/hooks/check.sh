@@ -1,9 +1,11 @@
 #!/bin/sh
 # Claude Code runs this each time Claude is about to finish. If baker-news-moleculer has changed and the linter, the
 # formatter or the type check fails, Claude gets the errors and has to go on. The tests take longer, so they are not here.
+#
+# Claude Code reads only the settings of the folder it starts in. So .claude/settings.json in the root runs this too.
 
 input=$(cat)
-cd "$(dirname "$0")/../../baker-news-moleculer" || exit 0
+cd "$(dirname "$0")/../.." || exit 0
 
 # Changes that are not committed, or that are not on master yet
 base=$(git merge-base HEAD origin/master 2>/dev/null || git merge-base HEAD master 2>/dev/null || echo HEAD)
