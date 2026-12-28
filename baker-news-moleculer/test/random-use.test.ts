@@ -24,9 +24,9 @@ import { deleteStreams } from "./helpers/nats.ts";
 // Uses the services in a random order, and keeps a simple record of what it did. In the end both must agree
 const STEPS = Number(process.env.RANDOM_USE_STEPS ?? 300);
 const SEED = Number(process.env.RANDOM_USE_SEED ?? randomInt(2 ** 31));
-const TIMEOUT = 60_000 + STEPS * 200;
+const TIME_LIMIT = 60_000 + STEPS * 200;
 
-const LAST_ID = 2 ** 31 - 1; // for a message that marks the end, and belongs to no user or post
+let nextMarkerId = 2 ** 31 - 1; // for messages that mark the end of the others, and belong to no user or post
 
 const services = { users: UsersService, posts: PostsService, comments: CommentsService };
 type ServiceName = keyof typeof services;
@@ -50,6 +50,8 @@ const users = new Map<number, string>();
 const posts = new Map<number, PostRecord>();
 const comments = new Map<number, CommentRecord>();
 const steps: string[] = [];
+let lastStep: Promise<unknown> = Promise.resolve();
+let deadline = Infinity;
 
 before(async () => {
   database = await createTestDatabase();
@@ -59,6 +61,7 @@ before(async () => {
 });
 
 after(async () => {
+  await lastStep.catch(() => {}); // it can still be starting a service
   await Promise.all([caller, ...nodes.values()].map((broker) => broker?.stop()));
   await deleteStreams(namespace);
   await database?.drop();
@@ -81,12 +84,16 @@ async function stopService(name: ServiceName) {
 
 const as = (id: number) => ({ meta: { user: { id } } });
 
-/** Waits until a check passes. The test's own time limit stops it. */
-async function until(check: () => Promise<boolean>) {
-  while (!(await check())) await setTimeout(50);
+/** Waits until a check passes, or fails at the time limit. */
+async function until(what: string, check: () => Promise<boolean>) {
+  while (!(await check())) {
+    if (Date.now() > deadline) throw new Error(`Reached the time limit while waiting until ${what}`);
+    await setTimeout(50);
+  }
 }
 
 type Action = {
+  name: string;
   /** How often it is chosen, compared with the others. */
   weight: number;
   /** The services that have to run. */
@@ -97,6 +104,7 @@ type Action = {
 
 const actions: Action[] = [
   {
+    name: "sign in",
     weight: 2,
     needs: ["users"],
     async run() {
@@ -105,12 +113,13 @@ const actions: Action[] = [
       const user = await call(caller, "users.signIn", {
         username: random.datatype.boolean() ? username : username.toUpperCase(),
       });
-      if (isKnown) assert.equal(user.username, users.get(user.id), "signed in as somebody else");
+      if (isKnown) assert.equal(user.username, username, "signed in as somebody else");
       users.set(user.id, user.username);
       return `sign in as ${user.username}`;
     },
   },
   {
+    name: "submit a post",
     weight: 2,
     needs: ["posts"],
     isPossible: () => users.size > 0,
@@ -123,6 +132,7 @@ const actions: Action[] = [
     },
   },
   {
+    name: "vote on a post",
     weight: 6,
     needs: ["posts"],
     isPossible: () => posts.size > 0,
@@ -137,6 +147,7 @@ const actions: Action[] = [
     },
   },
   {
+    name: "vote on a comment",
     weight: 6,
     needs: ["comments"],
     isPossible: () => comments.size > 0,
@@ -151,6 +162,7 @@ const actions: Action[] = [
     },
   },
   {
+    name: "everyone votes",
     weight: 2,
     needs: ["posts", "comments"],
     isPossible: () => comments.size > 0,
@@ -164,6 +176,7 @@ const actions: Action[] = [
     },
   },
   {
+    name: "comment",
     weight: 6,
     needs: ["posts", "comments"],
     isPossible: () => posts.size > 0,
@@ -173,6 +186,7 @@ const actions: Action[] = [
     },
   },
   {
+    name: "reply",
     weight: 6,
     needs: ["comments"], // the posts service can be down, and counts the reply later
     isPossible: () => comments.size > 0,
@@ -182,6 +196,7 @@ const actions: Action[] = [
     },
   },
   {
+    name: "send a message again",
     weight: 2,
     needs: [],
     isPossible: () => comments.size > 0,
@@ -197,14 +212,18 @@ const actions: Action[] = [
     },
   },
   {
+    name: "correct the comment counts",
     weight: 1,
     needs: ["posts", "comments"],
+    // Corrections would hide lost messages, so the first half has none
+    isPossible: () => steps.length > STEPS / 2,
     async run() {
       const { corrected } = await call(caller, "posts.correctCommentCounts", {});
       return `check the comment counts, which corrects ${corrected}`;
     },
   },
   {
+    name: "start or stop a service",
     weight: 2,
     needs: [],
     async run() {
@@ -234,15 +253,23 @@ const commentsOf = (postId: number) => [...comments].filter(([, comment]) => com
 /** Starts what is stopped, and waits until every message has been handled. */
 async function settle() {
   for (const name of serviceNames) if (!nodes.has(name)) await startService(name);
-  await until(async () => (await database.db.$count(usersOutbox)) + (await database.db.$count(commentsOutbox)) === 0);
+  const { db } = database;
+  await until("all messages are sent", async () => {
+    return (await db.$count(usersOutbox)) + (await db.$count(commentsOutbox)) === 0;
+  });
 
   // Each service handles the messages of a channel in order, so the others are done when it has handled these
-  await caller.sendToChannel("users.created", { id: LAST_ID, username: "last" });
-  await caller.sendToChannel("comments.created", { id: LAST_ID, postId: LAST_ID });
-  const { db } = database;
-  await until(async () => (await db.$count(authors, eq(authors.id, LAST_ID))) === 1);
-  await until(async () => (await db.$count(commentAuthors, eq(commentAuthors.id, LAST_ID))) === 1);
-  await until(async () => (await db.$count(postsHandledMessages, eq(postsHandledMessages.messageId, LAST_ID))) === 1);
+  const id = nextMarkerId--;
+  await caller.sendToChannel("users.created", { id, username: "marker" });
+  await caller.sendToChannel("comments.created", { id, postId: id });
+  await until("all messages are handled", async () => {
+    const handled = await Promise.all([
+      db.$count(authors, eq(authors.id, id)),
+      db.$count(commentAuthors, eq(commentAuthors.id, id)),
+      db.$count(postsHandledMessages, eq(postsHandledMessages.messageId, id)),
+    ]);
+    return handled.every((count) => count === 1);
+  });
 }
 
 /** Loads every page of a list. */
@@ -325,21 +352,36 @@ async function checkComments(postId: number, userId: number) {
   }
 }
 
-test("the services agree with a record of random use", { timeout: TIMEOUT }, async (t) => {
-  t.diagnostic(`RANDOM_USE_SEED=${SEED}`);
+async function takeStep() {
+  const possible = actions.filter(
+    ({ needs, isPossible }) => needs.every((name) => nodes.has(name)) && (isPossible?.() ?? true),
+  );
+  const { name, run } = random.helpers.weightedArrayElement(
+    possible.map((action) => ({ value: action, weight: action.weight })),
+  );
+  const index = steps.push(`${name} (not finished)`) - 1;
+  steps[index] = await run();
+}
+
+/** Compares everything that the services return with the record, as one of the users. */
+async function checkEverything() {
+  await settle();
+  const userId = pick(users.keys());
+  await checkPosts(userId);
+  for (const postId of posts.keys()) await checkComments(postId, userId);
+}
+
+// The limit of the test itself is only for a step that never ends. It would not show the steps
+test("the services agree with a record of random use", { timeout: TIME_LIMIT + 30_000 }, async () => {
+  deadline = Date.now() + TIME_LIMIT;
   try {
     for (let i = 0; i < STEPS; i++) {
-      const possible = actions.filter(
-        ({ needs, isPossible }) => needs.every((name) => nodes.has(name)) && (isPossible?.() ?? true),
-      );
-      const { run } = random.helpers.weightedArrayElement(possible.map((value) => ({ value, weight: value.weight })));
-      steps.push(await run());
+      if (Date.now() > deadline) throw new Error("Reached the time limit");
+      if (i === Math.floor(STEPS / 2) && users.size > 0) await checkEverything();
+      lastStep = takeStep();
+      await lastStep;
     }
-
-    await settle();
-    const userId = pick(users.keys());
-    await checkPosts(userId);
-    for (const postId of posts.keys()) await checkComments(postId, userId);
+    await checkEverything();
 
     const nats = await connect({ servers: natsUrl });
     try {
@@ -348,7 +390,9 @@ test("the services agree with a record of random use", { timeout: TIMEOUT }, asy
       await nats.close();
     }
   } catch (cause) {
-    const lastSteps = steps.slice(-20).map((step, i) => `${Math.max(steps.length - 20, 0) + i + 1}. ${step}`);
-    throw new Error(`Failed with RANDOM_USE_SEED=${SEED}, after these steps:\n${lastSteps.join("\n")}`, { cause });
+    const first = Math.max(steps.length - 20, 0);
+    const lastSteps = steps.slice(first).map((step, i) => `${first + i + 1}. ${step}`);
+    const settings = `RANDOM_USE_SEED=${SEED} RANDOM_USE_STEPS=${STEPS}`;
+    throw new Error(`Failed with ${settings}, after these steps:\n${lastSteps.join("\n")}`, { cause });
   }
 });

@@ -30,14 +30,14 @@ See [test/helpers/database.ts](../test/helpers/database.ts).
 
 The other tests check situations that someone thought of. [test/random-use.test.ts](../test/random-use.test.ts) looks for
 the rest. It signs people in, submits posts, comments, replies and votes in a random order. Meanwhile it stops and starts
-services, sends messages twice and corrects comment counts. It keeps its own simple record of what it did, and at the end
-the services must agree with it. For example, the score of a post must equal its votes.
+services, sends messages twice and corrects comment counts. It keeps its own simple record of what it did. Halfway and at the
+end, the services must agree with it. For example, the score of a post must equal its votes.
 
 Every run is different, so this test can fail in a pull request that did not cause the problem. The error shows the last
-steps and a seed. The same seed repeats the same steps, but not their exact timing:
+steps, a seed and the number of steps. With both numbers you can repeat the same steps, but not their exact timing:
 
 ```sh
-RANDOM_USE_SEED=<seed> node --test test/random-use.test.ts
+RANDOM_USE_SEED=<seed> RANDOM_USE_STEPS=<steps> node --test test/random-use.test.ts
 RANDOM_USE_STEPS=2000 node --test test/random-use.test.ts # a longer run, to search for problems
 ```
 
