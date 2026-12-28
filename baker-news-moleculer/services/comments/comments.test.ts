@@ -198,6 +198,17 @@ test("saves a message for each new comment and reply", async () => {
   );
 });
 
+test("sends no message about a comment that could not be saved", async () => {
+  const undo = await database.failCommits(comments);
+  try {
+    await assert.rejects(create("A comment"));
+  } finally {
+    await undo();
+  }
+  assert.equal(await database.db.$count(comments), 0);
+  assert.equal(await database.db.$count(commentsOutbox), 0);
+});
+
 test("commenting on a missing post or replying to a missing comment fails", async () => {
   await assert.rejects(create("A comment", undefined, 1, MISSING_ID), { code: 404, type: "POST_NOT_FOUND" });
   await assert.rejects(create("A reply", MISSING_ID), { code: 404, type: "COMMENT_NOT_FOUND" });

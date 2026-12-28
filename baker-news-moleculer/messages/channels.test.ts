@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, before, beforeEach, test } from "node:test";
+import { after, before, beforeEach, test, type TestContext } from "node:test";
 import { setTimeout } from "node:timers/promises";
 
 import { ServiceBroker } from "moleculer";
@@ -108,4 +108,37 @@ test("a message stays in its channel if it can't be moved to the failed ones", {
     null,
   );
   assert.deepEqual(answers, ["retry in 30000"]);
+});
+
+test("tells NATS every 10 seconds that a slow handler is still running", async (t: TestContext) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const adapter = new PatientNatsAdapter({});
+  adapter.init(broker, broker.logger);
+  adapter.initChannelActiveMessages("slow");
+  let finish = () => {};
+  const handler = () => new Promise<void>((resolve) => (finish = resolve));
+  let signs = 0;
+  let acknowledged = false;
+  const message = {
+    seq: 1,
+    data: new TextEncoder().encode("{}"),
+    info: { deliveryCount: 1 },
+    nak: () => {},
+    ack: () => (acknowledged = true),
+    working: () => signs++,
+  } as unknown as JsMsg;
+  const channel = { id: "slow", name: "test.slow", handler } as unknown as Parameters<
+    typeof adapter.createConsumerHandler
+  >[0];
+
+  const handling = adapter.createConsumerHandler(channel)(null, message);
+  signs = 0; // the original adapter gives one sign at the start
+  t.mock.timers.tick(30_000); // NATS would now send the message again
+  assert.equal(signs, 3);
+
+  finish();
+  await handling;
+  assert.ok(acknowledged);
+  t.mock.timers.tick(30_000);
+  assert.equal(signs, 3);
 });

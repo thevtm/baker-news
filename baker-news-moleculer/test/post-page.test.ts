@@ -245,6 +245,38 @@ test("a comment that is not allowed stays in the form, with an explanation", asy
   assert.equal(await page.getByRole("alert").innerText(), "");
 });
 
+test("a comment that can't be saved stays in the form, with a message", async () => {
+  await signIn(page, app, "alice");
+  await open();
+  await page.route(
+    (url) => url.pathname.startsWith("/_serverFn"),
+    (route) => route.abort(),
+  );
+  await newComment().fill("Tasty");
+  await page.getByRole("button", { name: "Add Comment" }).click();
+  await page.getByRole("alert").getByText("Something went wrong. Please try again.").waitFor();
+  assert.equal(await newComment().inputValue(), "Tasty");
+
+  await page.unrouteAll();
+  await page.getByRole("button", { name: "Add Comment" }).click();
+  await comment("Tasty").waitFor();
+});
+
+test("submitting a comment again while it is being saved doesn't save it twice", async () => {
+  await signIn(page, app, "alice");
+  await open();
+  const save = await hold("POST");
+  await newComment().fill("Tasty");
+  const submit = () => page.locator("form").evaluate((form: HTMLFormElement) => form.requestSubmit());
+  await submit();
+  await save.answered;
+  await submit();
+  await page.waitForTimeout(200); // time for a second request, which must not happen
+  save.release();
+  await comment("Tasty").waitFor();
+  assert.equal(await app.db.$count(comments), 1);
+});
+
 test("signed-out people can read, but have to sign in to comment, reply or vote", async () => {
   await add("Tasty");
   for (const name of ["Vote up", "reply"]) {

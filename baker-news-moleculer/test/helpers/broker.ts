@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
+
 import { type BrokerOptions, ServiceBroker, type ServiceSchema } from "moleculer";
 
 import type { Database } from "../../db/index.ts";
+import config, { createChannels, natsUrl } from "../../moleculer.config.ts";
 import { commentAuthors, comments } from "../../services/comments/schema.ts";
 import { authors, posts } from "../../services/posts/schema.ts";
 import { users } from "../../services/users/schema.ts";
@@ -22,6 +25,15 @@ export async function startBrokerWith(
   }
   await broker.start();
   return broker;
+}
+
+/** Starts services as a node of their own on real NATS. Only nodes with the same namespace see each other. */
+export function startNode(namespace: string, databaseUrl: string, ...services: ServiceSchema<any, any, any>[]) {
+  const transporter = { type: "NATS", options: { url: natsUrl } } as const;
+  const nodeID = `${services[0]?.name ?? "caller"}-${randomUUID()}`; // a new one each time, as after a real restart
+  const { requestTimeout } = config; // or a call without an answer would wait for the time limit of the test
+  const options = { namespace, nodeID, transporter, requestTimeout, middlewares: [createChannels()] };
+  return startBrokerWith(options, databaseUrl, ...services);
 }
 
 /** Adds a user whose name the posts and comments services already know, and returns the user's ID. */
