@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { type AddressInfo, connect as connectSocket, createServer, type Server, type Socket } from "node:net";
+import { type AddressInfo, connect as connectSocket, createServer, type Socket } from "node:net";
 import { after, before, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 
@@ -11,42 +11,33 @@ import { ServiceBroker } from "moleculer";
 // other tests use at the same time
 const natsAddress = new URL(process.env.NATS_URL ?? "nats://localhost:4222");
 const sockets = new Set<Socket>();
-let proxy: Server;
-let port = 0;
+let isDown = false;
+let broker: ServiceBroker;
 
 const namespace = `test-${randomUUID()}`;
 const received: number[] = [];
-let broker: ServiceBroker;
 
-async function startProxy() {
-  proxy = createServer((client) => {
-    const nats = connectSocket(Number(natsAddress.port || 4222), natsAddress.hostname);
-    for (const [socket, other] of [
-      [client, nats],
-      [nats, client],
-    ] as const) {
-      sockets.add(socket);
-      socket.on("error", () => {});
-      socket.on("close", () => {
-        sockets.delete(socket);
-        other.destroy();
-      });
-      socket.pipe(other);
-    }
-  }).listen(port);
-  await once(proxy, "listening");
-  ({ port } = proxy.address() as AddressInfo);
-}
+// Keeps its port during an outage, or another test could take it
+const proxy = createServer((client) => {
+  client.on("error", () => {});
+  if (isDown) return client.destroy();
+  const nats = connectSocket(Number(natsAddress.port || 4222), natsAddress.hostname);
+  nats.on("error", () => {});
+  client.on("close", () => nats.destroy());
+  nats.on("close", () => client.destroy());
+  client.pipe(nats).pipe(client);
+  sockets.add(client);
+  client.on("close", () => sockets.delete(client));
+});
 
-async function stopProxy() {
-  const closed = once(proxy, "close");
-  proxy.close();
-  for (const socket of sockets) socket.destroy();
-  await closed;
+function setOutage(down: boolean) {
+  isDown = down;
+  if (down) for (const socket of sockets) socket.destroy();
 }
 
 before(async () => {
-  await startProxy();
+  await once(proxy.listen(0), "listening");
+  const { port } = proxy.address() as AddressInfo;
   // Set before anything loads the config, which reads the address only once. So the imports above must not load it
   process.env.NATS_URL = `nats://localhost:${port}`;
   const { default: config, createChannels } = await import("../moleculer.config.ts");
@@ -59,10 +50,11 @@ before(async () => {
 });
 
 after(async () => {
+  setOutage(false); // stopping needs NATS
   await broker?.stop();
   const { deleteStreams } = await import("./helpers/nats.ts");
   await deleteStreams(namespace);
-  await stopProxy();
+  proxy.close();
 });
 
 test("a service gets messages again after NATS was down for a while", { timeout: 50_000 }, async ({ signal }) => {
@@ -78,9 +70,9 @@ test("a service gets messages again after NATS was down for a while", { timeout:
   assert.ok(await isSent(1));
   while (!received.includes(1)) await wait(50);
 
-  await stopProxy();
+  setOutage(true);
   await wait(25_000); // by default, the client gives up after about 20 seconds
-  await startProxy();
+  setOutage(false);
 
   while (!(await isSent(2))) await wait(500); // fails until the connection is back
   while (!received.includes(2)) await wait(50);

@@ -119,11 +119,11 @@ test("a page still gets live scores after another page has closed", async () => 
   await post("Fresh bread").getByText("1 points").waitFor();
 });
 
-test("a page gets the live scores of its own posts only", async () => {
+test("a page gets the live scores of its own posts only", { timeout: 10_000 }, async ({ signal }) => {
   const shownId = await addPost(app.db, { authorId });
   const otherId = await addPost(app.db, { authorId });
   const stop = new AbortController();
-  const response = await fetch(`${app.url}/updates?ids=${shownId}`, { signal: stop.signal });
+  const response = await fetch(`${app.url}/updates?ids=${shownId}`, { signal: AbortSignal.any([signal, stop.signal]) });
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
   let received = "";
   const receive = async (text: string) => {
@@ -199,15 +199,14 @@ test("voting while signed out leads to the sign-in page", async () => {
 test("a vote that can't be saved can be tried again", async () => {
   await addPost(app.db, { authorId, title: "Fresh bread" });
   await signIn(page, app, "alice");
-  await app.services.destroyService("posts");
-  try {
-    const answered = page.waitForResponse((response) => response.request().method() === "POST");
-    await voteUp("Fresh bread").click();
-    await answered;
-  } finally {
-    startPostsService();
-  }
-  await app.services.waitForServices("posts", 5_000);
+  await page.route(
+    (url) => url.pathname.startsWith("/_serverFn"),
+    (route) => route.abort(),
+  );
+  const failed = page.waitForEvent("requestfailed", (request) => request.method() === "POST");
+  await voteUp("Fresh bread").click();
+  await failed;
+  await page.unrouteAll();
   await post("Fresh bread").getByText("0 points").waitFor();
   await voteUp("Fresh bread").click(); // waits until the button works again
   await post("Fresh bread").getByText("1 points").waitFor();
