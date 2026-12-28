@@ -7,7 +7,6 @@ import { setTimeout } from "node:timers/promises";
 import { asc, sql } from "drizzle-orm";
 import type { ServiceBroker, ServiceSchema } from "moleculer";
 
-import { createChannels, natsUrl } from "../moleculer.config.ts";
 import { call } from "../services/actions.ts";
 import CommentsService from "../services/comments/comments.service.ts";
 import { commentAuthors, comments, commentsOutbox } from "../services/comments/schema.ts";
@@ -15,7 +14,7 @@ import PostsService from "../services/posts/posts.service.ts";
 import { authors, posts, postsHandledMessages } from "../services/posts/schema.ts";
 import { users, usersOutbox } from "../services/users/schema.ts";
 import UsersService from "../services/users/users.service.ts";
-import { addPost, startBrokerWith } from "./helpers/broker.ts";
+import { addPost, startNode } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
 import { deleteStreams } from "./helpers/nats.ts";
 
@@ -43,10 +42,7 @@ afterEach(async () => {
 });
 
 async function start(service: ServiceSchema<any, any, any>) {
-  const transporter = { type: "NATS", options: { url: natsUrl } } as const;
-  const nodeID = `${service.name}-${randomUUID()}`; // a new one each time, as after a real restart
-  const options = { namespace, nodeID, transporter, middlewares: [createChannels()] };
-  const broker = await startBrokerWith(options, database.url, service);
+  const broker = await startNode(namespace, database.url, service);
   running.push(broker);
   return broker;
 }
