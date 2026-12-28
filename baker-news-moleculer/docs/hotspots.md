@@ -17,7 +17,7 @@ mise run hotspots --tests                # also the tests
 
 - **Commits**: how many commits changed the file. Merges and moves without other changes don't count. If a file was
   renamed, the commits under its old name count too.
-- **Complexity**: 1, plus 1 for each branch in the code, such as an `if`, a loop, a `&&` or a `??`. The report adds up all
+- **Complexity**: 1, plus 1 for each branch in a function, such as an `if`, a loop, a `&&` or a `??`. The report adds up all
   functions, so a long file of simple functions can score higher than one hard function. It uses the
   [complexity rule](https://oxc.rs/docs/guide/usage/linter/rules/eslint/complexity) of Oxlint, which reads TypeScript and
   TSX.
@@ -38,5 +38,9 @@ A high score is a reason to look, not a reason to rewrite. First read the file a
 - **A folder with a high score, but no file that stands out**: the files may be split in the wrong places. Look at which
   ones always change together.
 
-The report doesn't see branches inside SQL, or a design that is hard to follow without having many branches. Files such as
-`schema.ts` therefore always have a complexity of 1.
+With `--since`, the report starts with the date that it used. Check it, because Git guesses a date if it doesn't
+understand yours.
+
+The report doesn't see branches inside SQL or outside functions, functions with a comment that turns off the linter, or a
+design that is hard to follow without having many branches. Files such as `schema.ts` therefore always have a complexity
+of 1.

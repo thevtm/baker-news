@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { devNull, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { findHotspots } from "./report.ts";
+
+// Without the Git settings of the person or of a Git command that runs the tests
+for (const name of Object.keys(process.env)) if (name.startsWith("GIT_")) delete process.env[name];
+process.env.GIT_CONFIG_GLOBAL = devNull;
+process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 /** Creates a Git repository with the code in a subfolder, like this one, and removes it after the test. */
 async function createRepository(t: TestContext) {
@@ -125,6 +130,26 @@ test("counts only the commits since a date", async (t) => {
   assert.equal(findHotspots(cwd, { since: "2037-01-01" }).files.length, 0);
 });
 
+test("doesn't depend on the Git settings of the user", async (t) => {
+  const { cwd, git, write, commit } = await createRepository(t);
+  await write("a.ts", withBranches(20));
+  await write("b.ts", `// Another file\n${withBranches(20, "other")}`);
+  commit();
+  await rename(join(cwd, "a.ts"), join(cwd, "c.ts"));
+  await rename(join(cwd, "b.ts"), join(cwd, "d.ts"));
+  await write("c.ts", withBranches(21));
+  await write("d.ts", `// Another file\n${withBranches(21, "other")}`);
+  commit();
+  git("config", "log.showSignature", "true");
+  git("config", "log.showRoot", "false");
+  git("config", "diff.renameLimit", "1");
+
+  assert.deepEqual(
+    findHotspots(cwd).files.map(({ commits }) => commits),
+    [2, 2],
+  );
+});
+
 test("refuses to rank with a part of the history, or with code that Oxlint can't read", async (t) => {
   const { root, cwd, git, write, commit } = await createRepository(t);
   await write("code.ts", withBranches(1));
@@ -135,6 +160,8 @@ test("refuses to rank with a part of the history, or with code that Oxlint can't
   git("clone", "--quiet", "--depth=1", pathToFileURL(root).href, copy);
   assert.throws(() => findHotspots(join(copy, "app")), /git fetch --unshallow/);
 
+  await write("scratch.ts", "function {"); // not in Git, so not in the report
+  assert.equal(findHotspots(cwd).files.length, 1);
   await write("code.ts", "function {");
   assert.throws(() => findHotspots(cwd), /code\.ts/);
 });

@@ -11,7 +11,7 @@ export type Hotspot = {
   commits: number;
   /** Lines added plus lines removed, over all those commits. */
   linesChanged: number;
-  /** 1, plus 1 for each branch in the code, such as an `if`, a loop or a `&&`. */
+  /** 1, plus 1 for each branch in its functions, such as an `if`, a loop or a `&&`. */
   complexity: number;
   /** Commits × complexity. */
   score: number;
@@ -31,6 +31,8 @@ function readChanges(cwd: string, files: Set<string>, since?: string): Change[] 
   }
   // With --topo-order, a commit always comes before the older ones that it builds on
   const args = ["log", "--topo-order", "--no-merges", "--relative", "--numstat", "--find-renames", "-z"];
+  // The settings of the user could change the counts
+  args.push("--root", "--no-show-signature", "-l0");
   if (since) args.push(`--since=${since}`);
 
   const changes: Change[] = [];
@@ -64,8 +66,8 @@ function readChanges(cwd: string, files: Set<string>, since?: string): Change[] 
   );
 }
 
-/** Measures every function with Oxlint. */
-function readFunctions(cwd: string) {
+/** Measures every function in these files with Oxlint. */
+function readFunctions(cwd: string, files: Set<string>) {
   const oxlint = fileURLToPath(new URL("../node_modules/.bin/oxlint", import.meta.url));
   const config = fileURLToPath(new URL("complexity.oxlintrc.json", import.meta.url));
   // Not `run`: when Oxlint fails on a syntax error, its output says in which file
@@ -76,7 +78,8 @@ function readFunctions(cwd: string) {
   const { diagnostics } = JSON.parse(stdout) as {
     diagnostics: { message: string; filename: string; labels: { span: { line: number } }[] }[];
   };
-  return diagnostics.map(({ message, filename, labels }) => {
+  const included = diagnostics.filter(({ filename }) => files.has(filename));
+  return included.map(({ message, filename, labels }) => {
     const complexity = Number(/has a complexity of (\d+)/.exec(message)?.[1]);
     if (!complexity) throw new Error(`Oxlint could not measure ${filename}: ${message}`);
     return { path: filename, line: labels[0]!.span.line, complexity };
@@ -85,14 +88,14 @@ function readFunctions(cwd: string) {
 
 /** Ranks the files and the folders in `cwd`, the worst first. It measures the files as they are now, saved or not. */
 export function findHotspots(cwd: string, { since, tests = false }: { since?: string; tests?: boolean } = {}) {
-  const files = run("git", ["ls-files", "-z", "--", "*.ts", "*.tsx"], cwd)
+  const files = run("git", ["ls-files", "--deduplicate", "-z", "--", "*.ts", "*.tsx"], cwd)
     .split("\0")
     .filter((path) => path && existsSync(`${cwd}/${path}`))
     .filter((path) => !path.endsWith(".gen.ts"))
     .filter((path) => tests || !/(^test\/|\.test\.tsx?$)/.test(path));
   const included = new Set(files);
   const changes = readChanges(cwd, included, since);
-  const functions = readFunctions(cwd).filter(({ path }) => included.has(path));
+  const functions = readFunctions(cwd, included);
 
   const measure = (path: string, isPart: (file: string) => boolean): Hotspot => {
     const ownChanges = changes.filter((change) => isPart(change.path));
@@ -152,6 +155,12 @@ if (import.meta.main) {
     const top = Number(values.top);
     if (!Number.isInteger(top) || top < 1) throw new Error("--top must be a whole number, 1 or more");
 
+    if (values.since === "") throw new Error("--since needs a date");
+    if (values.since) {
+      // Git accepts any text and guesses a date, so show which one it took
+      const seconds = run("git", ["rev-parse", `--since=${values.since}`], process.cwd()).split("=")[1];
+      console.log(`Commits since ${new Date(Number(seconds) * 1000).toLocaleString("sv")}\n`);
+    }
     const { files, folders } = findHotspots(process.cwd(), values);
     if (files.length === 0) console.log("No code file changed in this period.");
     else {
