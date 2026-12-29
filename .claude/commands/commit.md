@@ -11,18 +11,20 @@ description: Commit staged changes
 ## Your task
 
 1. If the staged diff is empty, stop and tell the user there is nothing staged to commit.
-2. Determine the commit prefix based on which project the staged files belong to:
-   - If all staged files are under `baker-news-ts/` → prefix with `ts:`
-   - If all staged files are under `baker-news-go/` → prefix with `go:`
-   - If all staged files are under `baker-news-rb/` → prefix with `rb:`
-   - If all staged files are under `baker-news-moleculer/` → prefix with `moleculer:`
-   - If staged files span multiple projects → prefix like so `ts/go:`
-3. Write a concise commit message based on the staged changes. Focus on the "why" over the "what". Use the recent commits for style reference.
-4. Commit using:
+2. Determine the scope based on which project the staged files belong to:
+   - If all staged files are under `baker-news-ts/` → `(ts)`
+   - If all staged files are under `baker-news-go/` → `(go)`
+   - If all staged files are under `baker-news-rb/` → `(rb)`
+   - If all staged files are under `baker-news-moleculer/` → `(moleculer)`
+   - If staged files span multiple projects → like so: `(ts/go)`
+   - If staged files are about the whole repository → no scope
+3. Choose the type as described under "Commit messages" in `AGENTS.md`, such as `feat` or `fix`.
+4. Write a concise commit message based on the staged changes. Focus on the "why" over the "what". Use the recent commits for style reference, but not for the prefix: older ones have another format.
+5. Commit using:
 
 ```
 git commit -m "$(cat <<'EOF'
-<prefix>: <your message here>
+<type>(<scope>): <your message here>
 EOF
 )"
 ```
