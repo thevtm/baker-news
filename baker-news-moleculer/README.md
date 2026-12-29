@@ -40,6 +40,7 @@ mise run lab             # the same in a web page, at http://localhost:3210
 mise run check           # lint, check formatting, type check, look for dead code and run the tests
 mise run test:visual     # compare pages with their reference images
 mise run format          # format the code
+mise run hotspots        # rank the files that change often and are complex
 mise run messages:failed # list the messages that a service could not handle
 mise run services-down   # stop PostgreSQL and NATS
 mise run db:reset        # delete all data in PostgreSQL and NATS, and start with an empty database
@@ -114,6 +115,7 @@ PostgreSQL uses the same port as in the other Baker News projects, so stop their
 - [Messages between services](docs/messages.md): events and channels, failed and repeated messages, author names and
   comment counts
 - [Testing](docs/testing.md): the tests, the visual tests and the dead code check
+- [Hotspots](docs/hotspots.md): find code that may be better rewritten
 
 ## Database
 

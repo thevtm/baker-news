@@ -1,0 +1,7 @@
+{
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint"],
+  "categories": { "correctness": "off" },
+  // With a limit of 0, Oxlint reports the complexity of every function
+  "rules": { "eslint/complexity": ["warn", { "max": 0 }] }
+}

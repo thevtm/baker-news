@@ -13,5 +13,5 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true
   },
-  "include": ["*.config.ts", "db", "lab", "messages", "services", "test"]
+  "include": ["*.config.ts", "db", "hotspots", "lab", "messages", "services", "test"]
 }
