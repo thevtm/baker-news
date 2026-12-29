@@ -108,13 +108,14 @@ case ${1:-} in
       echo "No such option or file: $1" >&2
       exit 2
     fi
-    subject=$(grep -m 1 -vE '^(#|[[:space:]]*$)' "$1" || true)
+    # "git commit --verbose" adds the changes after a line with ">8"
+    subject=$(sed '/^. -* >8 -*$/,$d' "$1" | grep -m 1 -vE '^(#|[[:space:]]*$)' || true)
     # Merges, and commits that "git rebase --autosquash" will combine. GitHub refuses the latter if they are still there
     case $subject in "" | "Merge "* | "fixup! "* | "squash! "* | "amend! "*) exit ;; esac
     if ! check "$subject" >&2; then
       explain_rule >&2
       echo >&2
-      echo "Nothing was committed. Your message is still in $1" >&2
+      echo "Git did not use this message. You can copy it from $1" >&2
       exit 1
     fi
     ;;
