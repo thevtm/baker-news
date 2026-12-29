@@ -15,4 +15,4 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the check compares the commits with origin/master
-      - run: .github/check-commits.sh
+      - run: .githooks/commit-msg --new-commits

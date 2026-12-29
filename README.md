@@ -64,6 +64,10 @@ A Hacker News clone built to learn microservices with Moleculer. So far you can 
 
 ## Commit messages
 
-Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), such as
-`feat(go): Add hover preview to vote buttons`. GitHub checks them in every pull request, with
-[a short script](./.github/check-commits.sh) that you can also run yourself. The rules are in [AGENTS.md](./AGENTS.md#commit-messages).
+[.githooks/commit-msg](./.githooks/commit-msg) defines how commit messages start, and GitHub checks them with it in every pull
+request. To see the rule, and to let Git check each message when you commit:
+
+```sh
+.githooks/commit-msg --help
+git config core.hooksPath .githooks # once for each copy of the repository
+```
