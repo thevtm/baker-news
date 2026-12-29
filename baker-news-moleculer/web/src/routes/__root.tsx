@@ -3,6 +3,7 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/solid-r
 import { Loading } from "solid-js";
 
 import { Header } from "../components/header.tsx";
+import { followUserChanges, loadOrKeep } from "../components/user-changes.ts";
 import { getCurrentUser } from "../server/functions.ts";
 
 import styles from "../styles.css?url";
@@ -13,7 +14,7 @@ if (import.meta.env.DEV && !import.meta.env.SSR) void import("../../console/clie
 const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🥖</text></svg>`;
 
 export const Route = createRootRoute({
-  loader: async () => ({ user: await getCurrentUser() }),
+  loader: (context) => loadOrKeep(context, async () => ({ user: await getCurrentUser() })),
   head: () => ({
     meta: [{ name: "viewport", content: "width=device-width, initial-scale=1" }, { title: "Baker News" }],
     links: [
@@ -26,6 +27,7 @@ export const Route = createRootRoute({
 
 function RootPage() {
   const data = Route.useLoaderData();
+  followUserChanges(() => data().user?.id);
 
   return (
     <html lang="en">

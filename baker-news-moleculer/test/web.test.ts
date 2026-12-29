@@ -33,11 +33,11 @@ beforeEach(async () => {
   await app.db.delete(posts);
   await app.db.delete(users);
   authorId = await addUser(app.db, "author");
-  page = await browser.newPage();
+  page = await (await browser.newContext()).newPage();
   page.setDefaultTimeout(5_000);
 });
 
-afterEach(() => page.close());
+afterEach(() => page.context().close()); // also closes other tabs
 
 const post = (title: string) => page.getByRole("listitem").filter({ hasText: title });
 const voteUp = (title: string) => post(title).getByRole("button", { name: "Vote up" });
@@ -293,6 +293,29 @@ test("explains what is wrong with a submitted post, and keeps the input", async 
   await submitPost("Warm bread", "https://example.com");
   await page.getByRole("alert").getByText("You are signed out.").waitFor();
   assert.deepEqual(await app.db.select().from(posts), []);
+});
+
+test("signing out in another tab keeps the input of the submit page", async () => {
+  await openSubmitPage();
+  const otherTab = await page.context().newPage();
+  await otherTab.goto(app.url, { waitUntil: "networkidle" });
+  await page.getByLabel("Title").fill("Warm bread");
+  await otherTab.getByRole("button", { name: "Sign Out" }).click();
+  await page.getByRole("alert").getByText("then submit the post here.").waitFor();
+  assert.equal(await page.getByLabel("Title").inputValue(), "Warm bread");
+
+  await signIn(otherTab, app, "alice");
+  await page.getByRole("button", { name: "Sign Out" }).waitFor();
+  assert.equal(await page.getByRole("alert").innerText(), "");
+  await submitPost("Warm bread", "https://example.com");
+  await waitForPostPage();
+
+  // Without text, the form goes away
+  await page.getByRole("link", { name: "Submit" }).click();
+  await page.getByLabel("Title").waitFor();
+  await otherTab.getByRole("button", { name: "Sign Out" }).click();
+  await page.getByText("to submit a post.").waitFor();
+  assert.equal(await page.getByLabel("Title").count(), 0);
 });
 
 test("a post that can't be saved stays in the form, with a message", async () => {

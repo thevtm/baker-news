@@ -1,7 +1,9 @@
 import { createFileRoute, getRouteApi, Link, useRouter } from "@tanstack/solid-router";
-import { createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 
+import { userChanges } from "../components/user-changes.ts";
 import { submitPost } from "../server/functions.ts";
+import { signedOutMessages } from "../signed-out-messages.ts";
 
 const root = getRouteApi("__root__");
 
@@ -9,10 +11,16 @@ export const Route = createFileRoute("/submit")({ component: SubmitPage });
 
 function SubmitPage() {
   const rootData = root.useLoaderData();
+  const signedIn = () => rootData().user !== null;
+  let form: HTMLFormElement | undefined;
+  // Signing out removes the form, unless it has text, which would be lost
+  const canSubmit = createMemo(
+    () => signedIn() || (form?.isConnected && [...new FormData(form).values()].some(Boolean)),
+  );
 
   return (
     <Show
-      when={rootData().user !== null}
+      when={canSubmit()}
       fallback={
         <p class="p-16 text-center">
           <Link to="/sign-in" class="text-black underline">
@@ -22,14 +30,14 @@ function SubmitPage() {
         </p>
       }
     >
-      <SubmitForm />
+      <SubmitForm signedIn={signedIn()} ref={(element) => (form = element)} />
     </Show>
   );
 }
 
-function SubmitForm() {
+function SubmitForm(props: { signedIn: boolean; ref: (form: HTMLFormElement) => void }) {
   const router = useRouter();
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal(() => (userChanges(), ""));
   const [pending, setPending] = createSignal(false);
 
   async function handleSubmit(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
@@ -55,10 +63,15 @@ function SubmitForm() {
 
   return (
     // POST keeps the post out of the address if the form is sent before the page has loaded its scripts
-    <form method="post" onSubmit={handleSubmit} class="mx-auto flex max-w-lg flex-col items-center gap-2 px-4 py-16">
+    <form
+      ref={(element) => props.ref(element)}
+      method="post"
+      onSubmit={handleSubmit}
+      class="mx-auto flex max-w-lg flex-col items-center gap-2 px-4 py-16"
+    >
       <h1 class="text-base">Submit a post</h1>
       <p role="alert" class="min-h-6 text-center text-red-700">
-        {error()}
+        {props.signedIn ? error() : signedOutMessages.post}
       </p>
       {/* No maxlength, because it would cut off a long pasted link without a message */}
       <input class="w-full bg-gray-100 p-1" name="title" aria-label="Title" placeholder="Title" required />

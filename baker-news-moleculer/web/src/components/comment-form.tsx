@@ -1,13 +1,20 @@
 import { createSignal } from "solid-js";
 
+import { signedOutMessages } from "../signed-out-messages.ts";
+import { userChanges } from "./user-changes.ts";
+
+/** Whether the textarea is on the page and has text that would be lost without it. */
+export const hasText = (textarea: HTMLTextAreaElement | undefined) => Boolean(textarea?.isConnected && textarea.value);
+
 /** A form to write a comment or a reply. `onSubmit` saves the text, and returns an error message if it can't. */
 export function CommentForm(props: {
   label: string;
   submitLabel: string;
+  signedIn: boolean;
   onSubmit: (content: string) => Promise<string | undefined>;
   ref?: (textarea: HTMLTextAreaElement) => void;
 }) {
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal(() => (userChanges(), ""));
   const [pending, setPending] = createSignal(false);
 
   async function handleSubmit(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
@@ -44,7 +51,7 @@ export function CommentForm(props: {
         {props.submitLabel}
       </button>
       <span role="alert" class="ml-2 text-red-700">
-        {error()}
+        {props.signedIn ? error() : signedOutMessages.comment}
       </span>
     </form>
   );

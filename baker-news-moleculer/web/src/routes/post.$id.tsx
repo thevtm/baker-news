@@ -1,11 +1,12 @@
-import { createFileRoute, getRouteApi, Link, notFound } from "@tanstack/solid-router";
+import { createFileRoute, getRouteApi, Link, notFound, useRouter } from "@tanstack/solid-router";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { Comment } from "../../../services/actions.ts";
-import { CommentForm } from "../components/comment-form.tsx";
+import { CommentForm, hasText } from "../components/comment-form.tsx";
 import { CommentItem } from "../components/comment-item.tsx";
 import { createLiveUpdates } from "../components/live-updates.ts";
 import { PostItem } from "../components/post-item.tsx";
+import { loadOrKeep, refreshPage } from "../components/user-changes.ts";
 import { validatePageSearch } from "../page-search.ts";
 import { createComment, getPostWithComments } from "../server/functions.ts";
 
@@ -14,8 +15,11 @@ const root = getRouteApi("__root__");
 export const Route = createFileRoute("/post/$id")({
   validateSearch: validatePageSearch,
   loaderDeps: ({ search: { page } }) => ({ page }),
-  loader: async ({ params, deps }) => {
-    const data = await getPostWithComments({ data: { postId: Number(params.id), page: deps.page } });
+  loader: async (context) => {
+    const { params, deps } = context;
+    const data = await loadOrKeep(context, () =>
+      getPostWithComments({ data: { postId: Number(params.id), page: deps.page } }),
+    );
     if (!data) throw notFound();
     return data;
   },
@@ -37,18 +41,31 @@ function withAdded(loaded: Comment[], added: Comment[]) {
 function PostPage() {
   const data = Route.useLoaderData();
   const rootData = root.useLoaderData();
-  const signedIn = () => rootData().user !== null;
-  const view = createMemo(() => `${data().post.id} ${data().page} ${rootData().user?.id}`);
+  const router = useRouter();
+  const userId = () => rootData().user?.id;
+  const signedIn = () => userId() !== undefined;
+  let textarea: HTMLTextAreaElement | undefined;
+  // Signing out removes the form, unless it has text, which would be lost
+  const canComment = createMemo(() => signedIn() || hasText(textarea));
+  const view = createMemo(() => `${data().post.id} ${data().page}`);
   // Your new comments, oldest first. They are shown without loading the list again, so that the others don't move. The
   // router can also load the list by itself, and that list can be from just before a new comment. So they stay here.
   const [added, setAdded] = createSignal<Comment[]>(() => (view(), []));
-  const comments = createMemo(() => withAdded(data().comments, added()));
+  const replies = new Map<number, HTMLTextAreaElement>();
+  const list = createMemo<{ view: string; comments: Comment[]; addedCount: number }>((previous) => {
+    // A comment can move to the next page. If you are writing a reply to it, it stays at the end, so that you keep the
+    // text.
+    const ids = new Set([...data().comments, ...added()].map(({ id }) => id));
+    const shown = previous?.view === view() ? previous.comments : [];
+    const loaded = [...data().comments, ...shown.filter(({ id }) => !ids.has(id) && hasText(replies.get(id)))];
+    const comments = withAdded(loaded, added());
+    return { view: view(), comments, addedCount: comments.length - loaded.length };
+  });
   const liveScores = createLiveUpdates(() => [data().post]);
 
   /** Saves a comment, or a reply to `parent`, and shows it. Returns an error message if the service refuses it. */
   async function addComment(content: string, parent?: Comment) {
     const submittedFrom = view();
-    const { user } = rootData();
     const postId = data().post.id;
     const result = await createComment({ data: { postId, parentId: parent?.id, content } });
     if ("error" in result) return result.error;
@@ -61,10 +78,12 @@ function PostPage() {
       content: content.trim(), // as the service saves it
       score: 0,
       createdAt: new Date().toISOString(),
-      author: user!,
+      author: result.author,
       vote: "none",
     };
     setAdded((added) => [...added, comment]);
+    // Someone signed in or out in another tab, and this page doesn't show it yet
+    if (result.author.id !== userId()) void refreshPage(router);
   }
 
   return (
@@ -72,13 +91,13 @@ function PostPage() {
       <PostItem
         post={data().post}
         liveScore={liveScores[data().post.id]}
-        addedComments={comments().length - data().comments.length}
-        signedIn={signedIn()}
+        addedComments={list().addedCount}
+        userId={userId()}
       />
       {/* The next pages can start in the middle of a thread, so a new comment above it would look like its parent */}
       <Show when={data().page === 1}>
         <Show
-          when={signedIn()}
+          when={canComment()}
           fallback={
             <p class="mx-9 my-4">
               <Link to="/sign-in" class="text-black underline">
@@ -88,16 +107,23 @@ function PostPage() {
             </p>
           }
         >
-          <CommentForm label="Your comment" submitLabel="Add Comment" onSubmit={(content) => addComment(content)} />
+          <CommentForm
+            label="Your comment"
+            submitLabel="Add Comment"
+            signedIn={signedIn()}
+            onSubmit={(content) => addComment(content)}
+            ref={(element) => (textarea = element)}
+          />
         </Show>
       </Show>
       <ol aria-label="Comments" class="my-2">
-        <For each={comments()} keyed={(comment) => comment.id}>
+        <For each={list().comments} keyed={(comment) => comment.id}>
           {(comment) => (
             <CommentItem
               comment={comment()}
-              signedIn={signedIn()}
+              userId={userId()}
               onReply={(content) => addComment(content, comment())}
+              ref={(textarea) => replies.set(comment().id, textarea)}
             />
           )}
         </For>

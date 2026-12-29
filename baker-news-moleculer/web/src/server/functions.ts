@@ -1,7 +1,8 @@
 import { createServerFn } from "@tanstack/solid-start";
 import { Errors } from "moleculer";
 
-import type { Actions, CommentPage, Post, User } from "../../../services/actions.ts";
+import type { Actions, Comment, CommentPage, Post, User } from "../../../services/actions.ts";
+import { signedOutMessages } from "../signed-out-messages.ts";
 import { callService } from "./broker.server.ts";
 import { endSession, getSession, startSession } from "./cookies.server.ts";
 
@@ -17,16 +18,18 @@ async function voteOrExplain<Result>(vote: Promise<Result>): Promise<Result | { 
     return await vote;
   } catch (error) {
     if (!isSignedOut(error)) throw error;
-    return { error: "You are signed out. Sign in again in another tab, then vote here." };
+    return { error: signedOutMessages.vote };
   }
 }
 
-export const getCurrentUser = createServerFn().handler(async (): Promise<User | null> => {
+async function loadUser(): Promise<User | null> {
   const session = getSession();
   if (!session) return null;
   const [user] = await callService("users.getMany", { ids: [session.userId] });
   return user ?? null;
-});
+}
+
+export const getCurrentUser = createServerFn().handler(loadUser);
 
 export const signIn = createServerFn({ method: "POST" })
   .validator((input: Actions["users.signIn"]["params"]) => input)
@@ -59,9 +62,7 @@ export const submitPost = createServerFn({ method: "POST" })
       const { id } = await callService("posts.create", data);
       return { id };
     } catch (error) {
-      if (isSignedOut(error)) {
-        return { error: "You are signed out. Sign in again in another tab, then submit the post here." };
-      }
+      if (isSignedOut(error)) return { error: signedOutMessages.post };
       if (!(error instanceof Errors.ValidationError)) throw error;
       const [problem] = error.data as { field: string; type: string }[];
       if (problem?.field === "title") return { error: "Use a title with 5 to 255 characters." };
@@ -87,15 +88,17 @@ export const getPostWithComments = createServerFn()
     }
   });
 
+/** Saves a comment. Returns its ID and its author, who can be someone else than the page shows. */
 export const createComment = createServerFn({ method: "POST" })
   .validator((input: Actions["comments.create"]["params"]) => input)
-  .handler(async ({ data }): Promise<{ id: number } | { error: string }> => {
+  .handler(async ({ data }): Promise<{ id: number; author: Comment["author"] } | { error: string }> => {
     try {
-      return await callService("comments.create", data);
+      const { id } = await callService("comments.create", data);
+      // The comment is saved, so a missing name must not look like an error
+      const user = await loadUser().catch(() => null);
+      return { id, author: { id: getSession()!.userId, username: user?.username ?? null } };
     } catch (error) {
-      if (isSignedOut(error)) {
-        return { error: "You are signed out. Sign in again in another tab, then send the comment here." };
-      }
+      if (isSignedOut(error)) return { error: signedOutMessages.comment };
       if (!(error instanceof Errors.ValidationError)) throw error;
       return { error: "Write 1 to 2,000 characters of plain text." };
     }
