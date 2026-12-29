@@ -14,20 +14,6 @@ Before you work in `baker-news-moleculer`, read [its own rules](baker-news-molec
 
 ## Commit messages
 
-Use [Conventional Commits](https://www.conventionalcommits.org/): a type, the version in parentheses, and what changes, such
-as `feat(moleculer): Add a page for comments`.
-
-- The versions are `go`, `ts`, `rb` and `moleculer`. If a commit changes several, write `chore(ts/go): `. If it is about the
-  whole repository, leave the version out: `docs: Update the README`.
-- The types are `feat` (a new feature), `fix` (a bug fix), `docs`, `test`, `refactor`, `perf`, `style`, `build` (dependencies
-  and build tools), `ci`, `chore` (anything else) and `revert`.
-- Use `fix` only for a bug that is already on `master`, so that we can count those. To correct something from the same pull
-  request, such as what a review found, use the type of the change itself. To correct documentation or a test, use `docs`
-  or `test`.
-- Give each bug fix its own commit, with its test, so that the changed files show where the bug was.
-
-This lists the bug fixes. Commits from before this rule are not in it:
-
-```sh
-git log --no-merges --format='%h %s' | grep -E '^[0-9a-f]+ fix(\([a-z/]+\))?!?: '
-```
+[.githooks/commit-msg](.githooks/commit-msg) defines the format and checks it. Run `.githooks/commit-msg --help` before you
+write a message. Before your first commit, run `git config core.hooksPath .githooks`, so that Git checks each message. GitHub
+runs the same check for every pull request.

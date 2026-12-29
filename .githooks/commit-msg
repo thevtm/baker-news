@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# The rule for commit messages, and the check for it. This is the only place that defines them.
+#
+#   .githooks/commit-msg --help          explains the rule
+#   .githooks/commit-msg --new-commits   checks the commits that are not on origin/master yet, as GitHub does
+#   git config core.hooksPath .githooks  lets Git check each message when you commit
+set -euo pipefail
+
+versions="go ts rb moleculer"
+
+# The first word of each line is a type
+types="feat      a new feature
+fix       a fix for a bug that is already on master, in a commit of its own, with its test
+docs      documentation only, also corrections
+test      tests only, also corrections
+refactor  a change to the code that does not change what it does
+perf      a change that makes something faster
+style     formatting only
+build     dependencies and build tools
+ci        the checks on GitHub
+chore     anything else
+revert    undoes an earlier commit"
+
+explain_rule() {
+  cat << END
+Start the message with a type, the version of the app in parentheses, a colon and one space:
+
+  feat(moleculer): Add a page for comments
+  fix(go): Show which vote button is active
+  chore(ts/go): Update PostgreSQL            (several versions)
+  docs: Update the README                    (the whole repository)
+
+Versions: ${versions// /, }
+
+Types:
+END
+  sed 's/^/  /' <<< "$types"
+  cat << END
+
+We count the bug fixes, so don't use "fix" to correct something from the same pull request, such as what a review found.
+Use the type of the change itself. Merges, and the messages that Git writes for reverts, can stay as they are.
+END
+}
+
+# Prints what is wrong with the first line of a message, or nothing if it is right
+find_problem() {
+  local subject=$1 type scope text
+  # In variables, because the old Bash of macOS reads patterns differently when they are written in place
+  local undone='^(Revert|Reapply) "' parts='^([A-Za-z]+)(\([^)]*\))?!?:(.*)$'
+  local one="(${versions// /|})"
+  local allowed_scope="^\\($one(/$one)*\\)\$"
+
+  if [[ $subject =~ $undone ]]; then return; fi
+  if [[ ! $subject =~ $parts ]]; then
+    echo 'It does not start with a type and a colon, such as "docs: " or "fix(go): ".'
+    return
+  fi
+  type=${BASH_REMATCH[1]} scope=${BASH_REMATCH[2]} text=${BASH_REMATCH[3]}
+
+  if [[ " $versions " == *" $type "* ]]; then
+    echo "\"$type\" is a version, not a type. Write the type first, such as \"feat($type): \" or \"fix($type): \"."
+  elif [[ $'\n'$types != *$'\n'"$type "* ]]; then
+    echo "\"$type\" is not one of the types."
+  elif [[ -n $scope && ! $scope =~ $allowed_scope ]]; then
+    echo "\"$scope\" is not a version, or several with a slash between them, such as \"(ts/go)\"."
+  elif [[ $text != " "[!\ ]* ]]; then
+    echo "There must be one space after the colon, and then what the commit changes."
+  fi
+}
+
+# Checks one message. The second argument is shown before it, such as the ID of the commit
+check() {
+  local problem
+  problem=$(find_problem "$1")
+  if [[ -z $problem ]]; then return; fi
+  echo "Wrong commit message: ${2:-}$1"
+  echo "  $problem"
+  echo
+  return 1
+}
+
+case ${1:-} in
+  "" | --help)
+    explain_rule
+    echo
+    echo "To list the bug fixes, except those from before this rule:"
+    echo "  git log --no-merges --format='%h %s' | grep -E '^[0-9a-f]+ fix(\([a-z/]+\))?!?: '"
+    ;;
+
+  --new-commits)
+    commits=$(git log --no-merges --no-show-signature --format="%h %s" origin/master..HEAD)
+    failed=0
+    while read -r hash subject; do
+      [[ -z $hash ]] || check "$subject" "$hash " || failed=1
+    done <<< "$commits"
+    if [[ $failed == 1 ]]; then
+      explain_rule
+      echo
+      echo 'To change a message, run "git rebase -i origin/master" and choose "reword".'
+      exit 1
+    fi
+    echo "All commit messages are right."
+    ;;
+
+  *)
+    # Git runs this file with the path of the message. Lines with # are its hints, and it refuses an empty message itself
+    if [[ ! -f $1 ]]; then
+      echo "No such option or file: $1" >&2
+      exit 2
+    fi
+    # "git commit --verbose" adds the changes after a line with ">8"
+    subject=$(sed '/^. -* >8 -*$/,$d' "$1" | grep -m 1 -vE '^(#|[[:space:]]*$)' || true)
+    # Merges, and commits that "git rebase --autosquash" will combine. GitHub refuses the latter if they are still there
+    case $subject in "" | "Merge "* | "fixup! "* | "squash! "* | "amend! "*) exit ;; esac
+    if ! check "$subject" >&2; then
+      explain_rule >&2
+      echo >&2
+      echo "Git did not use this message. You can copy it from $1" >&2
+      exit 1
+    fi
+    ;;
+esac

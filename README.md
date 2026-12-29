@@ -61,3 +61,13 @@ A Hacker News clone built to learn microservices with Moleculer. So far you can 
 | Backend  | [Moleculer](https://moleculer.services/), Node.js                              |
 | Database | PostgreSQL                                                                     |
 | Queue    | [NATS JetStream](https://docs.nats.io/nats-concepts/jetstream)                 |
+
+## Commit messages
+
+[.githooks/commit-msg](./.githooks/commit-msg) defines how commit messages start, and GitHub checks them with it in every pull
+request. To see the rule, and to let Git check each message when you commit:
+
+```sh
+.githooks/commit-msg --help
+git config core.hooksPath .githooks # once for each copy of the repository
+```
