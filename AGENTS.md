@@ -29,5 +29,5 @@ as `feat(moleculer): Add a page for comments`.
 This lists the bug fixes. Commits from before this rule are not in it:
 
 ```sh
-git log --oneline --no-merges --extended-regexp --grep '^fix(\([a-z/]+\))?!?: '
+git log --no-merges --format='%h %s' | grep -E '^[0-9a-f]+ fix(\([a-z/]+\))?!?: '
 ```
