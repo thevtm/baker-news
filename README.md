@@ -61,3 +61,8 @@ A Hacker News clone built to learn microservices with Moleculer. So far you can 
 | Backend  | [Moleculer](https://moleculer.services/), Node.js                              |
 | Database | PostgreSQL                                                                     |
 | Queue    | [NATS JetStream](https://docs.nats.io/nats-concepts/jetstream)                 |
+
+## Commit messages
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), such as
+`feat(go): Add hover preview to vote buttons`. GitHub [checks them](./commit-check) in every pull request.

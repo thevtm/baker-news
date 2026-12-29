@@ -1,0 +1,7 @@
+[tools]
+node = "24.24.0"
+pnpm = "12.31.0"
+
+[tasks.check]
+description = "Check the messages of the commits that are not on master yet"
+run = ["pnpm install --frozen-lockfile", "pnpm run check"]

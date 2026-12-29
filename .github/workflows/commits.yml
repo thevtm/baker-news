@@ -1,0 +1,24 @@
+name: Commits
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Commit messages
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: commit-check
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the check needs origin/master and the commits since then
+      - uses: jdx/mise-action@v5
+        with:
+          working_directory: commit-check
+      - run: mise run check
