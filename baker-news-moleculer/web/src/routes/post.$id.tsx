@@ -45,7 +45,7 @@ function PostPage() {
   const comments = createMemo(() => withAdded(data().comments, added()));
   const liveScores = createLiveUpdates(() => [data().post]);
 
-  /** Saves a comment, or a reply to `parent`, and shows it. Returns an error message if the text is not allowed. */
+  /** Saves a comment, or a reply to `parent`, and shows it. Returns an error message if the service refuses it. */
   async function addComment(content: string, parent?: Comment) {
     const submittedFrom = view();
     const { user } = rootData();

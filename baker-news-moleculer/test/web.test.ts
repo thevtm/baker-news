@@ -206,10 +206,39 @@ test("a vote that can't be saved can be tried again", async () => {
   const failed = page.waitForEvent("requestfailed", (request) => request.method() === "POST");
   await voteUp("Fresh bread").click();
   await failed;
+  await post("Fresh bread").getByRole("alert").getByText("Something went wrong. Please try again.").waitFor();
   await page.unrouteAll();
   await post("Fresh bread").getByText("0 points").waitFor();
   await voteUp("Fresh bread").click(); // waits until the button works again
   await post("Fresh bread").getByText("1 points").waitFor();
+  assert.equal(await page.getByRole("alert").count(), 0);
+});
+
+test("a vote after the session has ended explains that you are signed out", async () => {
+  await addPost(app.db, { authorId, title: "Fresh bread" });
+  await signIn(page, app, "alice");
+  const cookies = await page.context().cookies();
+  await page.context().clearCookies();
+  await voteUp("Fresh bread").click();
+  await post("Fresh bread").getByRole("alert").getByText("You are signed out.").waitFor();
+  assert.deepEqual(await app.db.select().from(postVotes), []);
+
+  // As if you signed in again in another tab
+  await page.context().addCookies(cookies);
+  await voteUp("Fresh bread").click();
+  await post("Fresh bread").getByText("1 points").waitFor();
+  assert.equal(await page.getByRole("alert").count(), 0);
+});
+
+test("signing out removes the message of a failed vote", async () => {
+  await addPost(app.db, { authorId, title: "Fresh bread" });
+  await signIn(page, app, "alice");
+  await page.context().clearCookies();
+  await voteUp("Fresh bread").click();
+  await post("Fresh bread").getByRole("alert").waitFor();
+  await page.getByRole("button", { name: "Sign Out" }).click();
+  await page.getByRole("link", { name: "Sign In" }).waitFor();
+  await page.getByRole("alert").waitFor({ state: "detached" });
 });
 
 test("explains which usernames are allowed", async () => {

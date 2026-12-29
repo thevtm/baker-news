@@ -8,6 +8,19 @@ import { endSession, getSession, startSession } from "./cookies.server.ts";
 // The browser can call these functions over HTTP with any input. The services check it, so that every caller of an
 // action gets the same checks. TanStack Start rejects calls from other websites.
 
+/** Whether the user is not signed in any more. The session can end while a page is open. */
+const isSignedOut = (error: unknown) => error instanceof Errors.MoleculerError && error.type === "NOT_SIGNED_IN";
+
+/** Returns the result of a vote, or an error to show to the user. */
+async function voteOrExplain<Result>(vote: Promise<Result>): Promise<Result | { error: string }> {
+  try {
+    return await vote;
+  } catch (error) {
+    if (!isSignedOut(error)) throw error;
+    return { error: "You are signed out. Sign in again in another tab, then vote here." };
+  }
+}
+
 export const getCurrentUser = createServerFn().handler(async (): Promise<User | null> => {
   const session = getSession();
   if (!session) return null;
@@ -36,7 +49,7 @@ export const listPosts = createServerFn()
 
 export const vote = createServerFn({ method: "POST" })
   .validator((input: Actions["posts.vote"]["params"]) => input)
-  .handler(({ data }) => callService("posts.vote", data));
+  .handler(({ data }) => voteOrExplain(callService("posts.vote", data)));
 
 /** Creates a post. Returns its ID, or an error to show to the user. */
 export const submitPost = createServerFn({ method: "POST" })
@@ -46,8 +59,7 @@ export const submitPost = createServerFn({ method: "POST" })
       const { id } = await callService("posts.create", data);
       return { id };
     } catch (error) {
-      // The session can end while the form is open
-      if (error instanceof Errors.MoleculerError && error.type === "NOT_SIGNED_IN") {
+      if (isSignedOut(error)) {
         return { error: "You are signed out. Sign in again in another tab, then submit the post here." };
       }
       if (!(error instanceof Errors.ValidationError)) throw error;
@@ -81,6 +93,9 @@ export const createComment = createServerFn({ method: "POST" })
     try {
       return await callService("comments.create", data);
     } catch (error) {
+      if (isSignedOut(error)) {
+        return { error: "You are signed out. Sign in again in another tab, then send the comment here." };
+      }
       if (!(error instanceof Errors.ValidationError)) throw error;
       return { error: "Write 1 to 2,000 characters of plain text." };
     }
@@ -88,4 +103,4 @@ export const createComment = createServerFn({ method: "POST" })
 
 export const voteOnComment = createServerFn({ method: "POST" })
   .validator((input: Actions["comments.vote"]["params"]) => input)
-  .handler(({ data }) => callService("comments.vote", data));
+  .handler(({ data }) => voteOrExplain(callService("comments.vote", data)));

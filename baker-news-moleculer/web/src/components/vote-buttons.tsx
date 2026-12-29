@@ -23,8 +23,15 @@ function VoteButton(props: { icon: string; label: string; active: boolean; pendi
   );
 }
 
-/** The buttons to vote on a post or a comment. `onVote` saves the vote. */
-export function VoteButtons(props: { vote: Vote; signedIn: boolean; onVote: (vote: Vote) => Promise<unknown> }) {
+/** The buttons to vote on a post or a comment. */
+export function VoteButtons(props: {
+  vote: Vote;
+  signedIn: boolean;
+  /** Saves the vote, and returns an error message if it can't. */
+  onVote: (vote: Vote) => Promise<string | undefined>;
+  /** Gets the message to show if a vote was not saved, or "" when a new attempt starts. */
+  onError: (message: string) => void;
+}) {
   const navigate = useNavigate();
   const [pending, setPending] = createSignal(false);
 
@@ -32,8 +39,12 @@ export function VoteButtons(props: { vote: Vote; signedIn: boolean; onVote: (vot
   async function toggleVote(value: Vote) {
     if (!props.signedIn) return navigate({ to: "/sign-in" });
     setPending(true);
+    props.onError("");
     try {
-      await props.onVote(props.vote === value ? "none" : value);
+      const error = await props.onVote(props.vote === value ? "none" : value);
+      if (error) props.onError(error);
+    } catch {
+      props.onError("Something went wrong. Please try again.");
     } finally {
       setPending(false);
     }
