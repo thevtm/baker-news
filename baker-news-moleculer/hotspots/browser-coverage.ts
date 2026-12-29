@@ -32,8 +32,11 @@ chromium.launch = async (launchOptions) => {
     openPages.add(page);
     const closePage = page.close.bind(page);
     page.close = async (closeOptions) => {
-      if (openPages.delete(page)) await save(page);
-      await closePage(closeOptions);
+      try {
+        if (openPages.delete(page)) await save(page);
+      } finally {
+        await closePage(closeOptions);
+      }
     };
     return page;
   };

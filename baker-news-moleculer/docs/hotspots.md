@@ -42,10 +42,14 @@ marks a file with `(old)` if it changed later.
 
 The number covers the services, the server of the web app and the code that runs in the browser. A line counts if the
 tests ran it anywhere, even if no test checks its result. So a low number shows that tests are missing, but a high number
-doesn't prove that the tests are good.
+doesn't prove that the tests are good. If only a part of a line ran, such as one side of a `? :`, the line still counts.
 
 A `-` means that there is no number. Either nothing was measured yet, or the tests never loaded the file, or the file
-runs only in the development server, which isn't measured, such as `web/console/`.
+runs only in the development server, which isn't measured, such as `web/console/`. The number of a folder leaves these
+files out.
+
+The task leaves a build of the web app in `web/dist` that is meant for measuring. Run `pnpm run build` before you start
+the production version.
 
 ## How to use it
 

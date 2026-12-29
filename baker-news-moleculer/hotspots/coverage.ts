@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,6 +12,14 @@ import { CoverageReport } from "monocart-coverage-reports";
 export type Coverage = { lines: number; covered: number };
 type SavedCoverage = { startedAt: string; files: Record<string, Coverage> };
 
+/** What Monocart writes for each file: where the statements and functions are, and how often each one ran. */
+type Measured = {
+  statementMap: Record<string, { start: { line: number } }>;
+  s: Record<string, number>;
+  fnMap: Record<string, { loc: { start: { line: number } } }>;
+  f: Record<string, number>;
+};
+
 const SAVED_COVERAGE = "hotspots/coverage.json";
 /** Between the name of a built file and the source file in it. */
 const SEPARATOR = "@@";
@@ -19,7 +28,8 @@ const SEPARATOR = "@@";
  * Reads what V8 measured in each process and page. The built web app holds some files twice, for the server and for the
  * browser. A line counts as covered if the tests ran it in any of them.
  */
-export async function readMeasurements(folder: string, cwd: string) {
+export async function readMeasurements(folder: string, workingFolder: string) {
+  const cwd = await realpath(workingFolder); // V8 uses real paths
   const root = `${pathToFileURL(cwd).href}/`;
   const output = await mkdtemp(join(tmpdir(), "coverage-report-"));
   try {
@@ -30,6 +40,10 @@ export async function readMeasurements(folder: string, cwd: string) {
       reports: ["json"],
       entryFilter: ({ url }) => url.startsWith(root) && !url.slice(root.length).includes("node_modules/"),
       sourceFilter: (path) => !path.includes("node_modules/"),
+      // Node removed the types before it ran the file, but Monocart reads the file as it is and can't handle all types
+      onEntry: async (entry) => {
+        if (entry.url.endsWith(".ts") && entry.source) entry.source = stripTypeScriptTypes(entry.source);
+      },
       // Otherwise the version for the server or the one for the browser would replace the other
       sourcePath: (path, { distFile }) => {
         if (!distFile) return path;
@@ -40,11 +54,10 @@ export async function readMeasurements(folder: string, cwd: string) {
     });
     await report.addFromDir(folder);
     await report.generate();
-    const measured: Record<string, { statementMap: Record<string, { start: { line: number } }>; s: number[] }> =
-      JSON.parse(await readFile(join(output, "coverage-final.json"), "utf8"));
+    const measured: Record<string, Measured> = JSON.parse(await readFile(join(output, "coverage-final.json"), "utf8"));
 
     const lines = new Map<string, Map<number, boolean>>();
-    for (const [name, { statementMap, s: counts }] of Object.entries(measured)) {
+    for (const [name, { statementMap, s, fnMap, f }] of Object.entries(measured)) {
       // TanStack Start splits some files, and adds the name of the part
       const path = name
         .split(SEPARATOR)
@@ -52,9 +65,10 @@ export async function readMeasurements(folder: string, cwd: string) {
         .replace(/(\.tsx?)(tsr-|tss-|\?).*$/, "$1");
       const fileLines = lines.get(path) ?? new Map<number, boolean>();
       lines.set(path, fileLines);
-      for (const [id, { start }] of Object.entries(statementMap)) {
-        fileLines.set(start.line, fileLines.get(start.line) || counts[Number(id)]! > 0);
-      }
+      const add = (line: number, count: number) => fileLines.set(line, fileLines.get(line) || count > 0);
+      for (const [id, { start }] of Object.entries(statementMap)) add(start.line, s[id]!);
+      // An arrow function without braces has no statements
+      for (const [id, { loc }] of Object.entries(fnMap)) add(loc.start.line, f[id]!);
     }
     return Object.fromEntries(
       [...lines].map(([path, fileLines]): [string, Coverage] => [
@@ -85,6 +99,8 @@ export function readSavedCoverage(cwd: string) {
 }
 
 if (import.meta.main) {
+  // Ctrl+C stops the build or the tests. Without this it would also stop this process before it deletes the folder.
+  process.on("SIGINT", () => {});
   const folder = await mkdtemp(join(tmpdir(), "coverage-"));
   const startedAt = new Date().toISOString();
   const run = (command: string, args: string[], env?: NodeJS.ProcessEnv) => {

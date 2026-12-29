@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -39,6 +39,35 @@ test("counts the lines with code that ran", async (t) => {
   await write("code.ts", `// A comment\n\n${code}`);
   run("code.ts", "server");
   assert.deepEqual(await readMeasurements(measured, cwd), { "code.ts": { lines: 7, covered: 5 } });
+});
+
+test("counts functions that never ran, with and without types", async (t) => {
+  const { cwd, write, run, measured } = await createFolder(t);
+  await write("package.json", '{ "type": "module" }');
+  await write(
+    "code.ts",
+    `export type Unused = { value: number };
+export const add = (x: number, y: number) => {
+  return x + y;
+};
+export const actions = {
+  list: (x: number) =>
+    add(x, 1),
+};
+`,
+  );
+  run("code.ts");
+  // Lines 2 and 5 ran. Lines 3 and 7 are in the functions that nothing called.
+  assert.deepEqual(await readMeasurements(measured, cwd), { "code.ts": { lines: 4, covered: 2 } });
+});
+
+test("works in a folder that is a link", async (t) => {
+  const { cwd, write, run, measured } = await createFolder(t);
+  await write("real/package.json", '{ "type": "module" }');
+  await write("real/code.ts", code);
+  await symlink("real", join(cwd, "link"));
+  run("link/code.ts");
+  assert.deepEqual(Object.keys(await readMeasurements(measured, join(cwd, "link"))), ["code.ts"]);
 });
 
 test("adds up what ran in the builds for the server and the browser", async (t) => {
