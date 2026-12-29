@@ -19,6 +19,7 @@ export function CommentItem(props: {
   const navigate = useNavigate();
   // Signing out also resets these, because the vote is not yours any more
   const [result, setResult] = createSignal<CommentScore & { vote: Vote }>(() => (props.signedIn, props.comment));
+  const [voteError, setVoteError] = createSignal(() => (props.signedIn, props.comment, ""));
   // A closed form stays on the page, hidden, so that it keeps its text
   const [form, setForm] = createSignal<"never opened" | "open" | "closed">("never opened");
   let textarea: HTMLTextAreaElement | undefined;
@@ -51,7 +52,12 @@ export function CommentItem(props: {
         <VoteButtons
           vote={result().vote}
           signedIn={props.signedIn}
-          onVote={async (vote) => setResult(await voteOnComment({ data: { id: props.comment.id, vote } }))}
+          onVote={async (vote) => {
+            const result = await voteOnComment({ data: { id: props.comment.id, vote } });
+            if ("error" in result) return result.error;
+            setResult(result);
+          }}
+          onError={setVoteError}
         />
         <div class="mr-2 min-w-0 text-black">
           <div class="text-xs text-gray-500">
@@ -70,6 +76,11 @@ export function CommentItem(props: {
               reply
             </button>
           </div>
+          <Show when={voteError()}>
+            <p role="alert" class="text-xs text-red-700">
+              {voteError()}
+            </p>
+          </Show>
           <p class="text-sm break-words whitespace-pre-wrap">{props.comment.content}</p>
         </div>
       </article>

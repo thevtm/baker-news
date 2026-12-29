@@ -28,6 +28,10 @@ TanStack Start's support for Solid 2 is still a release candidate, so those vers
 Anyone can read posts and comments, but only signed-in users can submit posts, comment and vote. There are no passwords, so anyone who knows a username can sign
 in with it. The session cookie is signed, which stops people from changing it to become another user.
 
+A session can end while a page is open, for example because it expired or because you signed out in another tab. If you
+then submit a post, comment or vote, the page asks you to sign in again in another tab. It keeps your text, so you can
+send it afterwards.
+
 ## Broker in the browser's console
 
 In development, every page has a `dev` object in the browser's console. The [README](../README.md#broker-in-the-browsers-console)

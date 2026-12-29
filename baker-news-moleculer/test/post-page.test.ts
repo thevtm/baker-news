@@ -262,6 +262,37 @@ test("a comment that can't be saved stays in the form, with a message", async ()
   await comment("Tasty").waitFor();
 });
 
+test("after the session has ended, commenting and voting explain that you are signed out", async () => {
+  await add("First");
+  await signIn(page, app, "alice");
+  await open();
+  await comment("First").getByRole("button", { name: "reply" }).click();
+  const cookies = await page.context().cookies();
+  await page.context().clearCookies();
+
+  await newComment().fill("Tasty");
+  await page.getByRole("button", { name: "Add Comment" }).click();
+  await page.getByRole("alert").getByText("You are signed out.").waitFor();
+  await newReply("First").fill("Agreed");
+  await comment("First").getByRole("button", { name: "Reply", exact: true }).click();
+  await comment("First").getByRole("alert").getByText("then send the comment here.").waitFor();
+  await comment("First").getByRole("button", { name: "Vote up" }).click();
+  await comment("First").getByRole("alert").getByText("then vote here.").waitFor();
+  assert.equal(await newComment().inputValue(), "Tasty");
+  assert.equal(await newReply("First").inputValue(), "Agreed");
+  assert.equal((await app.db.select().from(comments)).length, 1);
+  assert.deepEqual(await app.db.select().from(commentVotes), []);
+
+  // As if you signed in again in another tab
+  await page.context().addCookies(cookies);
+  await comment("First").getByRole("button", { name: "Vote up" }).click();
+  await comment("First").getByText("1 points").waitFor();
+  await page.getByRole("button", { name: "Add Comment" }).click();
+  await comment("Tasty").waitFor();
+  await comment("First").getByRole("button", { name: "Reply", exact: true }).click();
+  await comment("Agreed").waitFor();
+});
+
 test("submitting a comment again while it is being saved doesn't save it twice", async () => {
   await signIn(page, app, "alice");
   await open();

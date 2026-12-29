@@ -19,6 +19,9 @@ export function PostItem(props: {
   const [result, setResult] = createSignal<PostScore & { vote: Vote }>(() => props.post);
   const newest = createMemo(() => newestScore(result(), props.liveScore));
 
+  // Signing out also removes the message
+  const [voteError, setVoteError] = createSignal(() => (props.signedIn, props.post, ""));
+
   const site = () => (URL.canParse(props.post.url) ? new URL(props.post.url) : null);
 
   return (
@@ -26,7 +29,12 @@ export function PostItem(props: {
       <VoteButtons
         vote={result().vote}
         signedIn={props.signedIn}
-        onVote={async (value) => setResult(await vote({ data: { id: props.post.id, vote: value } }))}
+        onVote={async (value) => {
+          const result = await vote({ data: { id: props.post.id, vote: value } });
+          if ("error" in result) return result.error;
+          setResult(result);
+        }}
+        onError={setVoteError}
       />
       <div class="flex min-w-0 flex-col text-black">
         <div class="break-words">
@@ -48,6 +56,11 @@ export function PostItem(props: {
             {props.post.commentCount + (props.addedComments ?? 0)} comments
           </Link>
         </div>
+        <Show when={voteError()}>
+          <p role="alert" class="text-xs text-red-700">
+            {voteError()}
+          </p>
+        </Show>
       </div>
     </div>
   );
