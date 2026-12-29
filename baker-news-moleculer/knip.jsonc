@@ -7,6 +7,8 @@
         "services/**/*.service.ts",
         // `mise run coverage` loads it with --import
         "hotspots/browser-coverage.ts",
+        // `mise run dependency-graph` puts it into a page
+        "dependency-graph/page.ts",
       ],
       // Also report unused exports of the services themselves
       "includeEntryExports": true,

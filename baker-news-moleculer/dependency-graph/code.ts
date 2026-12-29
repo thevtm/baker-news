@@ -1,0 +1,195 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join, posix } from "node:path";
+
+import { parseSync } from "oxc-parser";
+
+export type Link = {
+  /** The file that imports, calls or sends. */
+  from: string;
+  /** The file that is imported, or that handles the call or the message. */
+  to: string;
+  kind: "import" | "type import" | "call" | "event" | "stored message" | "HTTP";
+  /** What is called or sent, such as "posts.list". Empty for imports. */
+  names: string[];
+};
+export type Graph = {
+  files: string[];
+  /** Which of the files are only for tests. */
+  tests: string[];
+  links: Link[];
+  /** Relative imports of files that don't exist, and calls and messages that no file handles. */
+  problems: string[];
+};
+
+type Node = { type: string; [key: string]: unknown };
+const isNode = (value: unknown): value is Node => typeof value === "object" && value !== null && "type" in value;
+
+/** Calls `visit` for each node of the syntax tree. */
+function walk(value: unknown, visit: (node: Node) => void) {
+  if (Array.isArray(value)) for (const item of value) walk(item, visit);
+  else if (isNode(value)) {
+    visit(value);
+    for (const child of Object.values(value)) if (typeof child === "object") walk(child, visit);
+  }
+}
+
+const textOf = (node: unknown) =>
+  isNode(node) && node.type === "Literal" && typeof node.value === "string" ? node.value : undefined;
+
+/** Returns a text, or the part of a template before its first value, such as "/updates?ids=" in `/updates?ids=${ids}`. */
+const startOf = (node: unknown) =>
+  isNode(node) && node.type === "TemplateLiteral"
+    ? (node.quasis as { value: { cooked: string } }[])[0]!.value.cooked
+    : textOf(node);
+
+/** Returns the name of a property, a method or a function, such as `list` in `{ list() {} }`. */
+const nameOf = (node: unknown) => (isNode(node) && node.type === "Identifier" ? (node.name as string) : textOf(node));
+
+const propertiesOf = (node: unknown) =>
+  isNode(node) && node.type === "ObjectExpression"
+    ? (node.properties as Node[]).filter(({ type }) => type === "Property")
+    : [];
+
+function parse(path: string, code: string) {
+  const { program, errors } = parseSync(path, code);
+  if (errors.length > 0) throw new Error(`${path} has a syntax error: ${errors[0]!.message}`);
+  return program;
+}
+
+/** Whether an import or export only uses types, so that nothing of it is left when the code runs. */
+function isTypeOnly({ importKind, exportKind, specifiers }: Node) {
+  if (importKind === "type" || exportKind === "type") return true;
+  const parts = (specifiers ?? []) as Node[];
+  return parts.length > 0 && parts.every((part) => part.importKind === "type" || part.exportKind === "type");
+}
+
+/** Reads what one file imports, sends and handles. */
+function readFile(path: string, code: string) {
+  const imports: { source: string; typeOnly: boolean }[] = [];
+  /** The function that got a text as an argument, such as `call` and "posts.list". */
+  const args: { callee?: string; text: string }[] = [];
+  const handled: { kind: "call" | "event" | "stored message"; name: string }[] = [];
+  /** Addresses such as "/updates" that the browser opens. */
+  const requests: string[] = [];
+  const addImport = (source: unknown, typeOnly: boolean) => {
+    const text = textOf(source);
+    if (text) imports.push({ source: text, typeOnly });
+  };
+
+  walk(parse(path, code), (node) => {
+    switch (node.type) {
+      case "ImportDeclaration":
+      case "ExportNamedDeclaration":
+      case "ExportAllDeclaration":
+      case "ImportExpression":
+        return addImport(node.source, isTypeOnly(node));
+      case "TSImportType":
+        return addImport(node.source, true);
+      case "CallExpression":
+      case "NewExpression": {
+        const callee = nameOf(node.callee);
+        const values = node.arguments as Node[];
+        for (const text of values.map(textOf)) if (text) args.push({ callee, text });
+        const address = startOf(values[0]);
+        if ((callee === "EventSource" || callee === "fetch") && address?.startsWith("/")) {
+          requests.push(address.split("?")[0]!);
+        }
+        return;
+      }
+      case "ObjectExpression": {
+        // A Moleculer service: an object with a name, and with actions, events or channels
+        const properties = new Map(propertiesOf(node).map(({ key, value }) => [nameOf(key), value]));
+        const service = textOf(properties.get("name"));
+        if (!service) return;
+        const keys = (group: string) => propertiesOf(properties.get(group)).flatMap(({ key }) => nameOf(key) ?? []);
+        for (const key of keys("actions")) handled.push({ kind: "call", name: `${service}.${key}` });
+        for (const name of keys("events")) handled.push({ kind: "event", name });
+        for (const name of keys("channels")) handled.push({ kind: "stored message", name });
+      }
+    }
+  });
+  return { imports, args, handled, requests };
+}
+
+type FileContent = ReturnType<typeof readFile>;
+
+const DEFINITIONS = "services/actions.ts";
+
+/** Reads the names of all actions, events and stored messages from the interfaces that define them. */
+function readNames(code: string) {
+  const names = { Actions: new Set<string>(), Events: new Set<string>(), Messages: new Set<string>() };
+  walk(parse(DEFINITIONS, code), (node) => {
+    if (node.type !== "TSInterfaceDeclaration") return;
+    const group = names[nameOf(node.id) as keyof typeof names];
+    for (const { key } of (node.body as { body: Node[] }).body) {
+      const name = nameOf(key);
+      if (group && name) group.add(name);
+    }
+  });
+  return names;
+}
+
+const isTest = (path: string) => /(^test\/|\.test\.tsx?$)/.test(path);
+
+/** Finds the links between the files in `cwd`. It reads the files as they are now, committed or not. */
+export function readGraph(cwd: string): Graph {
+  const patterns = ["*.ts", "*.tsx", "*.css"];
+  const args = ["ls-files", "--cached", "--others", "--exclude-standard", "--deduplicate", "-z", "--", ...patterns];
+  const files = execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: Infinity })
+    .split("\0")
+    .filter((path) => path && existsSync(join(cwd, path)))
+    .toSorted();
+  const known = new Set(files);
+  const read = (path: string) => readFileSync(join(cwd, path), "utf8");
+  const code = new Map<string, FileContent>(
+    files.filter((path) => !path.endsWith(".css")).map((path) => [path, readFile(path, read(path))]),
+  );
+  const names = known.has(DEFINITIONS) ? readNames(read(DEFINITIONS)) : undefined;
+
+  const links = new Map<string, Link>();
+  const problems = new Set<string>();
+  const add = (from: string, to: string, kind: Link["kind"], name?: string) => {
+    const key = `${from}\0${to}\0${kind}`;
+    const link = links.get(key) ?? { from, to, kind, names: [] };
+    links.set(key, link);
+    if (name && !link.names.includes(name)) link.names.push(name);
+  };
+  const addHandled = (from: string, kind: "call" | "event" | "stored message", name: string) => {
+    const handlers = [...code].filter(
+      ([path, { handled }]) => !isTest(path) && handled.some((other) => other.kind === kind && other.name === name),
+    );
+    if (handlers.length === 0) problems.add(`${from} uses ${name}, but no service handles it`);
+    for (const [to] of handlers) if (to !== from) add(from, to, kind, name);
+  };
+
+  for (const [from, { imports, args, requests }] of code) {
+    for (const { source, typeOnly } of imports) {
+      if (!source.startsWith(".")) continue; // a package
+      const path = posix.join(posix.dirname(from), source.split("?")[0]!); // Vite allows "styles.css?url"
+      // The generated route tree leaves out the extension
+      const to = [path, `${path}.ts`, `${path}.tsx`].find((option) => known.has(option));
+      if (!to) problems.add(`${from} imports ${source}, which is not a code file here`);
+      else if (!typeOnly) {
+        add(from, to, "import");
+        links.delete(`${from}\0${to}\0type import`);
+      } else if (!links.has(`${from}\0${to}\0import`)) add(from, to, "type import");
+    }
+
+    if (isTest(from)) continue; // tests call almost everything
+    for (const { callee, text } of args) {
+      // An action can also pass through another function first, so any call with its name counts
+      if (names?.Actions.has(text)) addHandled(from, "call", text);
+      if (callee === "broadcast" && names?.Events.has(text)) addHandled(from, "event", text);
+      if (callee === "saveMessages" && names?.Messages.has(text)) addHandled(from, "stored message", text);
+    }
+    for (const address of requests) {
+      const handlers = [...code].filter(
+        ([path, file]) => path !== from && !isTest(path) && file.args.some(({ text }) => text === address),
+      );
+      if (handlers.length === 0) problems.add(`${from} opens ${address}, but no file handles it`);
+      for (const [to] of handlers) add(from, to, "HTTP", address);
+    }
+  }
+  return { files, tests: files.filter(isTest), links: [...links.values()], problems: [...problems] };
+}
