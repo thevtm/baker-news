@@ -35,11 +35,11 @@ beforeEach(async () => {
   await app.db.delete(postVotes);
   await app.db.delete(posts);
   postId = await addPost(app.db, { authorId, title: "Fresh bread" });
-  page = await browser.newPage();
+  page = await (await browser.newContext()).newPage();
   page.setDefaultTimeout(5_000);
 });
 
-afterEach(() => page.close());
+afterEach(() => page.context().close()); // also closes other tabs
 
 const add = (content: string, parentId?: number, score = 0) =>
   addComment(app.db, { postId, authorId, parentId, content, score });
@@ -213,6 +213,206 @@ test("signing out closes the forms", async () => {
   await page.getByRole("button", { name: "Sign Out" }).click();
   await page.getByRole("main").getByRole("link", { name: "Sign in" }).waitFor();
   assert.equal(await page.getByRole("textbox").count(), 0);
+});
+
+/** Opens another tab of the same browser. */
+async function openTab(path: string) {
+  const tab = await page.context().newPage();
+  tab.setDefaultTimeout(5_000);
+  await tab.goto(app.url + path, { waitUntil: "networkidle" });
+  return tab;
+}
+
+test("signing out in another tab keeps text that you haven't sent", async () => {
+  await add("First");
+  await add("Second");
+  await signIn(page, app, "alice");
+  await open();
+  await newComment().fill("Tasty");
+  for (const name of ["First", "Second"]) await comment(name).getByRole("button", { name: "reply" }).click();
+  await newReply("First").fill("Agreed");
+  await comment("First").getByRole("button", { name: "reply", exact: true }).click(); // a closed form counts too
+
+  const otherTab = await openTab("/");
+  await otherTab.getByRole("button", { name: "Sign Out" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Sign In" }).waitFor();
+  await page.getByRole("alert").getByText("then send the comment here.").first().waitFor();
+  assert.equal(await newComment().inputValue(), "Tasty");
+  assert.equal(await newReply("Second").count(), 0); // it was empty
+  await comment("First").getByRole("button", { name: "reply", exact: true }).click();
+  assert.equal(await newReply("First").inputValue(), "Agreed");
+  await page.getByRole("button", { name: "Add Comment" }).click();
+  await page.waitForLoadState("networkidle");
+  assert.equal(await newComment().inputValue(), "Tasty");
+  assert.equal(await app.db.$count(comments), 2);
+
+  await signIn(otherTab, app, "alice");
+  await page.getByRole("button", { name: "Sign Out" }).waitFor();
+  await page.getByRole("button", { name: "Add Comment" }).click();
+  await comment("Tasty").getByText("by alice").waitFor();
+  await comment("First").getByRole("button", { name: "Reply", exact: true }).click();
+  await comment("Agreed").getByText("by alice").waitFor();
+});
+
+test("signing in as someone else in another tab changes the user and the votes, and keeps text", async () => {
+  await add("First");
+  await signIn(page, app, "alice");
+  await open();
+  await comment("First").getByRole("button", { name: "Vote up" }).click();
+  await comment("First").getByText("1 points").waitFor();
+  // Now the score is as it was when the page loaded, so only the user tells that the vote is out of date
+  await app.db.update(comments).set({ score: 0 });
+  await newComment().fill("Tasty");
+
+  const otherTab = await openTab("/");
+  await signIn(otherTab, app, "bob");
+  await page.getByRole("banner").getByText("bob", { exact: true }).waitFor();
+  await comment("First").getByRole("button", { name: "Vote up", pressed: false }).waitFor();
+  assert.equal(await newComment().inputValue(), "Tasty");
+  await page.getByRole("button", { name: "Add Comment" }).click();
+  await comment("Tasty").getByText("by bob").waitFor();
+});
+
+test("a reply to your new comment stays when the user changes, also if the comment belongs on the next page", async () => {
+  await app.db
+    .insert(comments)
+    .values(Array.from({ length: 100 }, (_, i) => ({ postId, authorId, content: `Comment ${i}.`, score: 1 })));
+  await signIn(page, app, "alice");
+  await open();
+  await newComment().fill("Tasty");
+  await page.getByRole("button", { name: "Add Comment" }).click();
+  await comment("Tasty").getByRole("button", { name: "reply" }).click();
+  await newReply("Tasty").fill("Very");
+  const otherTab = await openTab("/");
+  await signIn(otherTab, app, "bob");
+  await page.getByRole("banner").getByText("bob", { exact: true }).waitFor();
+  assert.equal(await newReply("Tasty").inputValue(), "Very");
+});
+
+test("a reply stays when its comment moves to the next page", async () => {
+  await app.db
+    .insert(comments)
+    .values(Array.from({ length: 100 }, (_, i) => ({ postId, authorId, content: `Comment ${i}.`, score: -i })));
+  await signIn(page, app, "alice");
+  await open();
+  await comment("Comment 99.").getByRole("button", { name: "reply" }).click();
+  await newReply("Comment 99.").fill("Very");
+  await add("Popular", undefined, 5);
+  const otherTab = await openTab("/");
+  await otherTab.getByRole("button", { name: "Sign Out" }).click();
+  await comment("Popular").waitFor();
+  assert.equal(await newReply("Comment 99.").inputValue(), "Very");
+
+  await signIn(otherTab, app, "alice");
+  await page.getByRole("button", { name: "Sign Out" }).waitFor();
+  await comment("Comment 99.").getByRole("button", { name: "Reply", exact: true }).click();
+  await comment("Very").getByText("by alice").waitFor();
+  const shown = await contents();
+  assert.equal(shown.indexOf("Very"), shown.indexOf("Comment 99.") + 1);
+});
+
+for (const [failing, isFailing] of [
+  ["everything", () => true],
+  ["the user", (url: URL) => !url.search.includes("postId")],
+  ["the post", (url: URL) => url.search.includes("postId")],
+] as const) {
+  test(`when ${failing} can't load after a change in another tab, the page stays and tries again`, async () => {
+    await signIn(page, app, "alice");
+    await open();
+    await newComment().fill("Tasty");
+    await add("First");
+    const otherTab = await openTab("/");
+    await page.route(
+      (url) => url.pathname.startsWith("/_serverFn") && isFailing(url),
+      (route) => route.abort(),
+    );
+    const failed = page.waitForEvent("requestfailed");
+    await signIn(otherTab, app, "bob");
+    await failed;
+    await page.waitForTimeout(300); // time to show an error page, which must not happen
+    assert.equal(await newComment().inputValue(), "Tasty");
+    assert.equal(await page.evaluate(() => document.styleSheets.length), 1);
+
+    await page.unrouteAll();
+    await comment("First").waitFor({ timeout: 10_000 });
+    await page.getByRole("banner").getByText("bob", { exact: true }).waitFor();
+    assert.equal(await newComment().inputValue(), "Tasty");
+    await otherTab.getByRole("button", { name: "Sign Out" }).click();
+    await page.getByRole("banner").getByRole("link", { name: "Sign In" }).waitFor();
+  });
+}
+
+test("a user who changes while the page loads its scripts is noticed", async () => {
+  await signIn(page, app, "alice");
+  const otherTab = await openTab("/sign-in");
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/*.js", async (route) => {
+    await released;
+    await route.continue();
+  });
+  await page.goto(`${app.url}/post/${postId}`, { waitUntil: "commit" });
+  await page.getByRole("banner").getByText("alice", { exact: true }).waitFor();
+  await signIn(otherTab, app, "bob");
+  release();
+  await page.getByRole("banner").getByText("bob", { exact: true }).waitFor();
+});
+
+test("the message that you are signed out goes away when you sign in again in another tab", async () => {
+  await add("First");
+  await signIn(page, app, "alice");
+  await open();
+  await page.context().clearCookies(); // the session expires, which the page doesn't notice
+  await newComment().fill("Tasty");
+  await page.getByRole("button", { name: "Add Comment" }).click();
+  await page.getByRole("alert").getByText("then send the comment here.").waitFor();
+  await comment("First").getByRole("button", { name: "Vote up" }).click();
+  await page.getByRole("alert").getByText("then vote here.").waitFor();
+
+  const otherTab = await openTab("/");
+  await signIn(otherTab, app, "alice");
+  await page.getByText("You are signed out.").first().waitFor({ state: "detached" });
+  assert.equal(await page.getByText("You are signed out.").count(), 0);
+  assert.equal(await newComment().inputValue(), "Tasty");
+});
+
+test("a comment and a vote sent while the user changes don't count for the wrong user", async () => {
+  await add("First");
+  await signIn(page, app, "alice");
+  await open();
+  const otherTab = await openTab("/");
+  const load = await hold("GET");
+  await newComment().fill("Tasty");
+  await signIn(otherTab, app, "bob");
+  await load.answered;
+  // The server knows bob already, but the page still shows alice
+  await page.getByRole("button", { name: "Add Comment" }).click();
+  await comment("Tasty").getByText("by bob").waitFor();
+  load.release();
+  await page.getByRole("banner").getByText("bob", { exact: true }).waitFor();
+
+  await page.unrouteAll();
+  const save = await hold("POST");
+  await comment("First").getByRole("button", { name: "Vote up" }).click();
+  await save.answered;
+  await signIn(otherTab, app, "carol");
+  await page.getByRole("banner").getByText("carol", { exact: true }).waitFor();
+  save.release();
+  await comment("First").getByRole("button", { name: "Vote up", disabled: false }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Vote up", pressed: true }).count(), 0);
+});
+
+test("a comment sent before the page knows that you signed in again is shown", async () => {
+  await signIn(page, app, "alice");
+  await open();
+  await newComment().fill("Tasty");
+  const cookies = await page.context().cookies();
+  await page.getByRole("button", { name: "Sign Out" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Sign In" }).waitFor();
+  await page.context().addCookies(cookies);
+  await page.getByRole("button", { name: "Add Comment" }).click();
+  await comment("Tasty").getByText("by alice").waitFor();
+  await page.getByRole("button", { name: "Sign Out" }).waitFor();
 });
 
 test("vote on a comment, and remove the vote", async () => {

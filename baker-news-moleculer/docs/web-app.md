@@ -28,9 +28,19 @@ TanStack Start's support for Solid 2 is still a release candidate, so those vers
 Anyone can read posts and comments, but only signed-in users can submit posts, comment and vote. There are no passwords, so anyone who knows a username can sign
 in with it. The session cookie is signed, which stops people from changing it to become another user.
 
-A session can end while a page is open, for example because it expired or because you signed out in another tab. If you
-then submit a post, comment or vote, the page asks you to sign in again in another tab. It keeps your text, so you can
-send it afterwards.
+When you sign in or out in one tab, the other tabs of the same browser load their data again, so that they show the right
+user and votes. The tab sends them a message without data through a
+[BroadcastChannel](https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel), and each tab asks the server who is
+signed in. The tabs don't reload completely, because that would lose text that you haven't sent. If something can't load, the tab keeps showing what it has, and tries
+again every 5 seconds. The code is in
+[web/src/components/user-changes.ts](../web/src/components/user-changes.ts).
+
+Signing out removes the forms to submit a post or write a comment, but a form with text stays. Whoever uses the browser
+next can see that text, and can send it after signing in.
+
+A session can also end by itself while a page is open, for example because it expired. The page doesn't notice this until
+you submit a post, comment or vote. It then asks you to sign in again in another tab, and keeps your text, so you can send
+it afterwards.
 
 ## Broker in the browser's console
 

@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/solid-router";
 import { createSignal } from "solid-js";
 
+import { announceUserChange } from "../components/user-changes.ts";
 import { signIn } from "../server/functions.ts";
 
 export const Route = createFileRoute("/sign-in")({ component: SignInPage });
@@ -19,6 +20,7 @@ function SignInPage() {
     } catch {
       return setError("Something went wrong. Please try again.");
     }
+    announceUserChange();
     await router.invalidate();
     await navigate({ to: "/" });
   }

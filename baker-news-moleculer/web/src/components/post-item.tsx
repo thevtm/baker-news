@@ -5,6 +5,7 @@ import type { Post, PostScore, Vote } from "../../../services/actions.ts";
 import { vote } from "../server/functions.ts";
 import { newestScore } from "./live-updates.ts";
 import { timeAgo } from "./time-ago.ts";
+import { userChanges } from "./user-changes.ts";
 import { VoteButtons } from "./vote-buttons.tsx";
 
 /** A post in a list, or above its comments. */
@@ -13,14 +14,15 @@ export function PostItem(props: {
   liveScore?: PostScore;
   /** How many comments were added on this page since the post was loaded. */
   addedComments?: number;
-  signedIn: boolean;
+  /** The signed-in user. */
+  userId: number | undefined;
 }) {
-  // Voting changes these in place, without loading the list again, so that the posts don't move
-  const [result, setResult] = createSignal<PostScore & { vote: Vote }>(() => props.post);
+  // Voting changes these in place, without loading the list again, so that the posts don't move. Another user has other
+  // votes, so a change of user resets them.
+  const [result, setResult] = createSignal<PostScore & { vote: Vote }>(() => (props.userId, props.post));
   const newest = createMemo(() => newestScore(result(), props.liveScore));
 
-  // Signing out also removes the message
-  const [voteError, setVoteError] = createSignal(() => (props.signedIn, props.post, ""));
+  const [voteError, setVoteError] = createSignal(() => (props.userId, props.post, userChanges(), ""));
 
   const site = () => (URL.canParse(props.post.url) ? new URL(props.post.url) : null);
 
@@ -28,9 +30,11 @@ export function PostItem(props: {
     <div class="my-1 flex">
       <VoteButtons
         vote={result().vote}
-        signedIn={props.signedIn}
+        signedIn={props.userId !== undefined}
         onVote={async (value) => {
+          const { userId } = props;
           const result = await vote({ data: { id: props.post.id, vote: value } });
+          if (props.userId !== userId) return; // the vote of someone who has signed out
           if ("error" in result) return result.error;
           setResult(result);
         }}

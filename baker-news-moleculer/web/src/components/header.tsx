@@ -3,12 +3,14 @@ import { Show } from "solid-js";
 
 import type { User } from "../../../services/actions.ts";
 import { signOut } from "../server/functions.ts";
+import { announceUserChange } from "./user-changes.ts";
 
 export function Header(props: { user: User | null }) {
   const router = useRouter();
 
   async function handleSignOut() {
     await signOut();
+    announceUserChange();
     await router.invalidate();
   }
 

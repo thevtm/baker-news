@@ -1,10 +1,11 @@
 import { useNavigate } from "@tanstack/solid-router";
-import { createSignal, flush, Show } from "solid-js";
+import { createMemo, createSignal, flush, Show } from "solid-js";
 
 import type { Comment, CommentScore, Vote } from "../../../services/actions.ts";
 import { voteOnComment } from "../server/functions.ts";
-import { CommentForm } from "./comment-form.tsx";
+import { CommentForm, hasText } from "./comment-form.tsx";
 import { timeAgo } from "./time-ago.ts";
+import { userChanges } from "./user-changes.ts";
 import { VoteButtons } from "./vote-buttons.tsx";
 
 /** Deeper replies get no more space on their left, so that there is room for the text. */
@@ -12,21 +13,27 @@ const MAX_INDENT = 8;
 
 export function CommentItem(props: {
   comment: Comment;
-  signedIn: boolean;
+  /** The signed-in user. */
+  userId: number | undefined;
   /** Saves a reply, and returns an error message if it can't. */
   onReply: (content: string) => Promise<string | undefined>;
+  /** Gets the field for the reply when it opens. */
+  ref: (textarea: HTMLTextAreaElement) => void;
 }) {
   const navigate = useNavigate();
-  // Signing out also resets these, because the vote is not yours any more
-  const [result, setResult] = createSignal<CommentScore & { vote: Vote }>(() => (props.signedIn, props.comment));
-  const [voteError, setVoteError] = createSignal(() => (props.signedIn, props.comment, ""));
+  const signedIn = () => props.userId !== undefined;
+  // Another user has other votes, so signing in or out also resets these
+  const [result, setResult] = createSignal<CommentScore & { vote: Vote }>(() => (props.userId, props.comment));
+  const [voteError, setVoteError] = createSignal(() => (props.userId, props.comment, userChanges(), ""));
   // A closed form stays on the page, hidden, so that it keeps its text
   const [form, setForm] = createSignal<"never opened" | "open" | "closed">("never opened");
   let textarea: HTMLTextAreaElement | undefined;
   let replyButton: HTMLButtonElement | undefined;
+  // Signing out removes the form, unless it has text, which would be lost
+  const canReply = createMemo(() => signedIn() || hasText(textarea));
 
   function toggleForm() {
-    if (!props.signedIn) return navigate({ to: "/sign-in" });
+    if (!canReply()) return navigate({ to: "/sign-in" });
     setForm((form) => (form === "open" ? "closed" : "open"));
     flush();
     if (form() === "open") textarea?.focus();
@@ -51,9 +58,11 @@ export function CommentItem(props: {
       <article class="my-1 flex">
         <VoteButtons
           vote={result().vote}
-          signedIn={props.signedIn}
+          signedIn={signedIn()}
           onVote={async (vote) => {
+            const { userId } = props;
             const result = await voteOnComment({ data: { id: props.comment.id, vote } });
+            if (props.userId !== userId) return; // the vote of someone who has signed out
             if ("error" in result) return result.error;
             setResult(result);
           }}
@@ -84,13 +93,17 @@ export function CommentItem(props: {
           <p class="text-sm break-words whitespace-pre-wrap">{props.comment.content}</p>
         </div>
       </article>
-      <Show when={props.signedIn && form() !== "never opened"}>
+      <Show when={canReply() && form() !== "never opened"}>
         <div hidden={form() === "closed"}>
           <CommentForm
             label="Your reply"
             submitLabel="Reply"
+            signedIn={signedIn()}
             onSubmit={handleReply}
-            ref={(element) => (textarea = element)}
+            ref={(element) => {
+              textarea = element;
+              props.ref(element);
+            }}
           />
         </div>
       </Show>

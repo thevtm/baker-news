@@ -3,6 +3,7 @@ import { For, Show } from "solid-js";
 
 import { createLiveUpdates } from "../components/live-updates.ts";
 import { PostItem } from "../components/post-item.tsx";
+import { loadOrKeep } from "../components/user-changes.ts";
 import { validatePageSearch } from "../page-search.ts";
 import { listPosts } from "../server/functions.ts";
 
@@ -11,7 +12,7 @@ const root = getRouteApi("__root__");
 export const Route = createFileRoute("/")({
   validateSearch: validatePageSearch,
   loaderDeps: ({ search: { page } }) => ({ page }),
-  loader: ({ deps }) => listPosts({ data: deps }),
+  loader: (context) => loadOrKeep(context, () => listPosts({ data: context.deps })),
   component: PostsPage,
 });
 
@@ -27,7 +28,7 @@ function PostsPage() {
         <For each={data().posts}>
           {(post) => (
             <li>
-              <PostItem post={post} liveScore={liveScores[post.id]} signedIn={rootData().user !== null} />
+              <PostItem post={post} liveScore={liveScores[post.id]} userId={rootData().user?.id} />
             </li>
           )}
         </For>
