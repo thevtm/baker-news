@@ -1,9 +1,11 @@
 #!/bin/sh
 # Claude Code runs this each time Claude is about to finish. If baker-news-moleculer has changed and the linter, the
 # formatter or the type check fails, Claude gets the errors and has to go on. The tests take longer, so they are not here.
+#
+# Claude Code reads only the settings of the folder it starts in. So .claude/settings.json in the root runs this too.
 
 input=$(cat)
-cd "$(dirname "$0")/../../baker-news-moleculer" || exit 0
+cd "$(dirname "$0")/../.." || exit 0
 
 # Changes that are not committed, or that are not on master yet
 base=$(git merge-base HEAD origin/master 2>/dev/null || git merge-base HEAD master 2>/dev/null || echo HEAD)
@@ -29,7 +31,7 @@ errors=$( (
 ) 2>&1) && exit 0
 
 # Claude has already gone on once, so let it finish. The person sees the message.
-if echo "$input" | grep -q '"stop_hook_active": *true'; then
+if printf '%s\n' "$input" | grep -q '"stop_hook_active": *true'; then
   echo '{"systemMessage": "The lint, format or type check of baker-news-moleculer still fails. Run `mise run check` to see why."}'
   exit 0
 fi
@@ -38,6 +40,6 @@ fi
   echo "These checks of baker-news-moleculer fail. If you caused it, fix it before you finish."
   echo "If you didn't, leave that code alone and tell the user. \`mise run format\` fixes the formatting."
   echo "If a package is missing, run \`pnpm install\`."
-  echo "$errors" | tail -n 100
+  printf '%s\n' "$errors" | tail -n 100
 } >&2
 exit 2
