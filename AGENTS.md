@@ -10,6 +10,24 @@ a change to one never needs a change to another.
 | `baker-news-rb`        | Ruby on Rails                              |
 | `baker-news-moleculer` | Moleculer, TanStack Start with Solid, NATS |
 
-Start commit messages with the version, such as `moleculer: Check for dead code with Knip` (or `go:`, `ts:`, `rb:`).
-
 Before you work in `baker-news-moleculer`, read [its own rules](baker-news-moleculer/AGENTS.md).
+
+## Commit messages
+
+Use [Conventional Commits](https://www.conventionalcommits.org/): a type, the version in parentheses, and what changes, such
+as `feat(moleculer): Add a page for comments`.
+
+- The versions are `go`, `ts`, `rb` and `moleculer`. If a commit changes several, write `chore(ts/go): `. If it is about the
+  whole repository, leave the version out: `docs: Update the README`.
+- The types are `feat` (a new feature), `fix` (a bug fix), `docs`, `test`, `refactor`, `perf`, `style`, `build` (dependencies
+  and build tools), `ci`, `chore` (anything else) and `revert`.
+- Use `fix` only for a bug that is already on `master`, so that we can count those. To correct something from the same pull
+  request, such as what a review found, use the type of the change itself. To correct documentation or a test, use `docs`
+  or `test`.
+- Give each bug fix its own commit, with its test, so that the changed files show where the bug was.
+
+This lists the bug fixes. Commits from before this rule are not in it:
+
+```sh
+git log --no-merges --format='%h %s' | grep -E '^[0-9a-f]+ fix(\([a-z/]+\))?!?: '
+```
