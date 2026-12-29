@@ -57,12 +57,11 @@ function parse(path: string, code: string) {
   return program;
 }
 
-/** Whether an import or export only uses types, so that nothing of it is left when the code runs. */
-function isTypeOnly({ importKind, exportKind, specifiers }: Node) {
-  if (importKind === "type" || exportKind === "type") return true;
-  const parts = (specifiers ?? []) as Node[];
-  return parts.length > 0 && parts.every((part) => part.importKind === "type" || part.exportKind === "type");
-}
+/**
+ * Whether Node removes the whole import or export with the types. It doesn't for `import { type A }`: that only removes
+ * the name, and the file still runs.
+ */
+const isTypeOnly = ({ importKind, exportKind }: Node) => importKind === "type" || exportKind === "type";
 
 /** Reads what one file imports, sends and handles. */
 function readFile(path: string, code: string) {
@@ -88,7 +87,9 @@ function readFile(path: string, code: string) {
         return addImport(node.source, true);
       case "CallExpression":
       case "NewExpression": {
-        const callee = nameOf(node.callee);
+        const target = node.callee as Node;
+        // `use` for `server.middlewares.use()`
+        const callee = nameOf(target.type === "MemberExpression" ? target.property : target);
         const values = node.arguments as Node[];
         for (const text of values.map(textOf)) if (text) args.push({ callee, text });
         const address = startOf(values[0]);
@@ -113,6 +114,9 @@ function readFile(path: string, code: string) {
 }
 
 type FileContent = ReturnType<typeof readFile>;
+
+/** The functions that say which address a file handles: of TanStack Router, and of the server of Vite. */
+const ADDRESS_HANDLERS = ["createFileRoute", "use"];
 
 const DEFINITIONS = "services/actions.ts";
 
@@ -185,7 +189,10 @@ export function readGraph(cwd: string): Graph {
     }
     for (const address of requests) {
       const handlers = [...code].filter(
-        ([path, file]) => path !== from && !isTest(path) && file.args.some(({ text }) => text === address),
+        ([path, file]) =>
+          path !== from &&
+          !isTest(path) &&
+          file.args.some(({ callee, text }) => text === address && ADDRESS_HANDLERS.includes(callee ?? "")),
       );
       if (handlers.length === 0) problems.add(`${from} opens ${address}, but no file handles it`);
       for (const [to] of handlers) add(from, to, "HTTP", address);

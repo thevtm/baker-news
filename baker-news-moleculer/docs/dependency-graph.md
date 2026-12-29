@@ -16,7 +16,7 @@ change could affect.
 ## What the arrows mean
 
 - **Blue**: a file imports another. A dashed line means that it imports only types, so nothing is left of it when the
-  code runs.
+  code runs. `import { type A }` is not one of these, because Node still runs the imported file.
 - **Pink**: a file calls an action, or sends an event or a [stored message](messages.md), and another one handles it.
   These links are not imports, so the task finds them by name.
 
@@ -27,11 +27,12 @@ The task finds the pink links like this:
    `broadcast` and `saveMessages` helpers.
 3. It connects them to the service that has an action, an event or a channel with that name.
 
-It also connects an address that the browser opens with `fetch` or `EventSource` to the file that handles it.
+It also connects an address that the browser opens with `fetch` or `EventSource` to the file that handles it, with `createFileRoute` or with `use` of the development server.
 
 ## What it can't show
 
-It doesn't see a name that is put together while the code runs. If no file handles a name, or an imported file doesn't
+It doesn't see a name that is put together while the code runs. An event ends at the service that receives it, such as
+the one in `web/src/server/broker.server.ts`, and not at the code that gets it from there. If no file handles a name, or an imported file doesn't
 exist, the task prints a warning. The links are between files, not between functions.
 
 A new folder appears by itself, in the column of the folder above it. To give it another place, change `COLUMNS` in

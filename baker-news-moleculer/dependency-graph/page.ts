@@ -17,7 +17,7 @@ declare const data: PageData;
   const COLUMN_STEP = 244;
   const FILE_WIDTH = 178;
   const ROW_HEIGHT = 29;
-  const MAX_LABEL = 25; // letters that fit in a box
+  const MAX_LABEL = 24; // letters that fit in a box
 
   const element = <Type extends Element = HTMLInputElement>(id: string) =>
     document.getElementById(id) as unknown as Type;

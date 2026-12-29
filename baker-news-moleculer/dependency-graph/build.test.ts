@@ -72,7 +72,7 @@ test("finds imports, and which ones are only for types", async (t) => {
 
   assert.deepEqual(linksOf(cwd), [
     "a.ts > b.ts, import",
-    "a.ts > d.ts, type import",
+    "a.ts > d.ts, import",
     "a.ts > e.ts, import",
     "a.ts > f.ts, import",
     "a.ts > folder/c.tsx, type import",
@@ -109,9 +109,16 @@ test("finds calls, events and stored messages by their names", async (t) => {
 test("finds the file that handles an address", async (t) => {
   const cwd = await createRepository(t, {
     "page.ts": 'new EventSource(`/updates?ids=${ids}`); fetch("https://example.com/updates");',
+    "client.ts": 'fetch("/api"); navigate("/updates");',
+    "other.ts": 'fetch("/api");',
+    "plugin.ts": 'server.middlewares.use("/api", handle);',
     "route.ts": 'export const Route = createFileRoute("/updates")({});',
   });
-  assert.deepEqual(linksOf(cwd), ["page.ts > route.ts, HTTP: /updates"]);
+  assert.deepEqual(linksOf(cwd), [
+    "client.ts > plugin.ts, HTTP: /api",
+    "other.ts > plugin.ts, HTTP: /api",
+    "page.ts > route.ts, HTTP: /updates",
+  ]);
 });
 
 test("reports what it can't connect", async (t) => {
@@ -168,6 +175,11 @@ test("the page shows the links of the file that you click", async (t) => {
   await page.getByLabel("Find a file").fill("users.serv");
   await page.keyboard.press("Enter");
   assert.equal(await details.locator("h2").textContent(), "services/users/users.service.ts");
+  await page.getByRole("button", { name: "Show all" }).click();
+  // The focus stays visible on a file that is also highlighted
+  await page.locator('.file[data-file="services/users/users.service.ts"]').press("Enter");
+  assert.equal(await details.locator("h2").textContent(), "services/users/users.service.ts");
+  assert.equal(await page.locator(".file.on:focus rect").evaluate((box) => getComputedStyle(box).strokeWidth), "2px");
   await page.getByRole("button", { name: "Show all" }).click();
   assert.equal(await details.locator("h2").textContent(), "Most imported files");
   assert.deepEqual(errors, []);
