@@ -4,6 +4,8 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { readSavedCoverage } from "./coverage.ts";
+
 export type Hotspot = {
   /** A file, or a folder without its subfolders. */
   path: string;
@@ -17,6 +19,8 @@ export type Hotspot = {
   score: number;
   /** Where the most complex function is, such as "db/outbox.ts:40", and its own complexity. */
   hardest?: { at: string; complexity: number };
+  /** The share of the lines with code that the tests ran, in percent. Outdated if the code changed after that. */
+  coverage?: { percent: number; outdated: boolean };
 };
 
 type Change = { commit: string; path: string; lines: number };
@@ -96,6 +100,7 @@ export function findHotspots(cwd: string, { since, tests = false }: { since?: st
   const included = new Set(files);
   const changes = readChanges(cwd, included, since);
   const functions = readFunctions(cwd, included);
+  const coverages = readSavedCoverage(cwd);
 
   const measure = (path: string, isPart: (file: string) => boolean): Hotspot => {
     const ownChanges = changes.filter((change) => isPart(change.path));
@@ -104,6 +109,9 @@ export function findHotspots(cwd: string, { since, tests = false }: { since?: st
     // Every function starts at 1. Without that, splitting a function in two doesn't make a file look worse.
     const complexity = ownFunctions.reduce((sum, fn) => sum + fn.complexity - 1, 1);
     const [top] = ownFunctions;
+    const ownCoverages = files.filter(isPart).flatMap((file) => coverages?.get(file) ?? []);
+    const lines = ownCoverages.reduce((sum, coverage) => sum + coverage.lines, 0);
+    const covered = ownCoverages.reduce((sum, coverage) => sum + coverage.covered, 0);
     return {
       path,
       commits,
@@ -111,6 +119,9 @@ export function findHotspots(cwd: string, { since, tests = false }: { since?: st
       complexity,
       score: commits * complexity,
       hardest: top && { at: `${top.path}:${top.line}`, complexity: top.complexity },
+      coverage: lines
+        ? { percent: Math.floor((100 * covered) / lines), outdated: ownCoverages.some(({ outdated }) => outdated) }
+        : undefined,
     };
   };
   const rank = (hotspots: Hotspot[]) =>
@@ -119,6 +130,7 @@ export function findHotspots(cwd: string, { since, tests = false }: { since?: st
       .toSorted((a, b) => b.score - a.score || b.linesChanged - a.linesChanged);
 
   return {
+    coverageDate: coverages?.startedAt,
     files: rank(files.map((path) => measure(path, (file) => file === path))),
     folders: rank([...new Set(files.map(dirname))].map((path) => measure(path, (file) => dirname(file) === path))),
   };
@@ -127,15 +139,17 @@ export function findHotspots(cwd: string, { since, tests = false }: { since?: st
 /** Writes a Markdown table that is also easy to read in a terminal. */
 function table(name: string, hotspots: Hotspot[]) {
   const rows = [
-    [name, "Score", "Commits", "Complexity", "Lines changed", "Most complex function"],
-    ...hotspots.map(({ path, score, commits, complexity, linesChanged, hardest }) => [
+    [name, "Score", "Commits", "Complexity", "Test coverage", "Lines changed", "Most complex function"],
+    ...hotspots.map(({ path, score, commits, complexity, linesChanged, hardest, coverage }) => [
       path,
-      ...[score, commits, complexity, linesChanged].map(String),
+      ...[score, commits, complexity].map(String),
+      coverage ? `${coverage.outdated ? "(old) " : ""}${coverage.percent}%` : "-",
+      String(linesChanged),
       hardest ? `${hardest.complexity} at ${hardest.at}` : "",
     ]),
   ];
   const widths = rows[0]!.map((_, column) => Math.max(...rows.map((row) => row[column]!.length)));
-  const isNumber = (column: number) => column >= 1 && column <= 4;
+  const isNumber = (column: number) => column >= 1 && column <= 5;
   const lines = rows.map((row) =>
     row.map((cell, i) => (isNumber(i) ? cell.padStart(widths[i]!) : cell.padEnd(widths[i]!))),
   );
@@ -161,11 +175,16 @@ if (import.meta.main) {
       const seconds = run("git", ["rev-parse", `--since=${values.since}`], process.cwd()).split("=")[1];
       console.log(`Commits since ${new Date(Number(seconds) * 1000).toLocaleString("sv")}\n`);
     }
-    const { files, folders } = findHotspots(process.cwd(), values);
+    const { files, folders, coverageDate } = findHotspots(process.cwd(), values);
     if (files.length === 0) console.log("No code file changed in this period.");
     else {
       console.log(`${table("File", files.slice(0, top))}\n\n${table("Folder", folders.slice(0, top))}\n`);
       console.log("Score = commits × complexity. See docs/hotspots.md for what to do with it.");
+      console.log(
+        coverageDate
+          ? `The test coverage is from ${coverageDate.toLocaleString("sv")}.`
+          : "For the test coverage, first run `mise run coverage`. It runs all tests, so it starts PostgreSQL and NATS.",
+      );
     }
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);

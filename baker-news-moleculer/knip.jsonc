@@ -3,7 +3,11 @@
   "workspaces": {
     ".": {
       // The runner finds the services by their file name
-      "entry": ["services/**/*.service.ts"],
+      "entry": [
+        "services/**/*.service.ts",
+        // `mise run coverage` loads it with --import
+        "hotspots/browser-coverage.ts",
+      ],
       // Also report unused exports of the services themselves
       "includeEntryExports": true,
       // Otherwise every file in test/ counts as used
