@@ -24,6 +24,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "node db/seed.ts",
+    "coverage": "node hotspots/coverage.ts",
     "hotspots": "node hotspots/report.ts",
     "messages:failed": "node messages/failed.ts list",
     "messages:replay": "node messages/failed.ts replay"
@@ -44,6 +45,7 @@
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
     "knip": "^6.58.0",
+    "monocart-coverage-reports": "^3.3.3",
     "oxfmt": "^0.84.0",
     "oxlint": "^1.99.0",
     "oxlint-tsgolint": "^7.1.2000",

@@ -67,6 +67,11 @@ run = "pnpm run dead-code"
 description = "Rank the files and folders that change often and are complex (add --since, --top or --tests)"
 run = "pnpm run hotspots"
 
+[tasks.coverage]
+description = "Run the tests, except the visual ones, and save which code they ran for the hotspots task"
+depends = ["services-up"]
+run = "pnpm run coverage"
+
 [tasks.test]
 description = "Run the tests, except the visual ones"
 depends = ["services-up"]

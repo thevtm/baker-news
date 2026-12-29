@@ -41,6 +41,7 @@ mise run check           # lint, check formatting, type check, look for dead cod
 mise run test:visual     # compare pages with their reference images
 mise run format          # format the code
 mise run hotspots        # rank the files that change often and are complex
+mise run coverage        # run the tests, and add their coverage to the hotspots
 mise run messages:failed # list the messages that a service could not handle
 mise run services-down   # stop PostgreSQL and NATS
 mise run db:reset        # delete all data in PostgreSQL and NATS, and start with an empty database
