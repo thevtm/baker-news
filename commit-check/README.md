@@ -12,7 +12,8 @@ docs: Update the README
 
 The version in parentheses is `go`, `ts`, `rb` or `moleculer`. Leave it out if the commit is about the whole repository. The
 types are `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `style`, `build`, `ci`, `chore` and `revert`. To change the
-versions or the types, edit [commitlint.config.js](commitlint.config.js).
+versions or the types, edit [commitlint.config.js](commitlint.config.js), and update this
+page, the root `AGENTS.md` and `.claude/commands/commit.md`.
 
 GitHub checks every commit of a pull request, whatever it changes. Merges and reverts written by Git or GitHub can keep their
 message. To run the same check on your computer, for the commits that are not on `origin/master` yet:
