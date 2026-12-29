@@ -8,7 +8,6 @@ Run the commands in this folder. All paths start here too. The rules for the who
 - Run `mise run check`: lint, format, types, dead code and tests. Fix what fails, and never skip a test to make it pass.
 - If you changed how a page looks, also run `mise run test:visual`. Replace the reference images only if the change is
   intended.
-- After you commit, check the commit messages: run `mise run check` in `../commit-check`.
 - Update the documentation in the same change: `README.md` for setup, and `docs/` for how things work.
 
 `mise run format` fixes the formatting. Claude Code runs the lint, format and type checks by itself before it finishes,

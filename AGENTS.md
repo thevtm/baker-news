@@ -26,6 +26,9 @@ as `feat(moleculer): Add a page for comments`.
   or `test`.
 - Give each bug fix its own commit, with its test, so that the changed files show where the bug was.
 
+After you commit, run `.github/check-commits.sh`. GitHub runs it for every pull request too. If you change the types or the
+versions, change them in that script, here and in `.claude/commands/commit.md`.
+
 This lists the bug fixes. Commits from before this rule are not in it:
 
 ```sh
