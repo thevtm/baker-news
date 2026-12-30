@@ -6,9 +6,10 @@ import { setTimeout } from "node:timers/promises";
 import { asc, eq, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
-import { addComment, addComments, startBroker } from "../../test/helpers/broker.ts";
-import { createTestDatabase } from "../../test/helpers/database.ts";
-import { call, type Messages } from "../actions.ts";
+import { call, type Messages } from "#services/actions.ts";
+import { addComment, addComments, startBroker } from "#test/helpers/broker.ts";
+import { createTestDatabase } from "#test/helpers/database.ts";
+
 import { saveAuthor, updateCommentList } from "./comment-list.ts";
 import CommentsService from "./comments.service.ts";
 import { commentAuthors, commentList, comments, commentsOutbox, commentVotes } from "./schema.ts";

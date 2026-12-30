@@ -1,9 +1,9 @@
 import { createFileRoute, getRouteApi, Link, useRouter } from "@tanstack/solid-router";
 import { createMemo, createSignal, Show } from "solid-js";
 
-import { userChanges } from "../components/user-changes.ts";
-import { submitPost } from "../server/functions.ts";
-import { signedOutMessages } from "../signed-out-messages.ts";
+import { userChanges } from "#web/components/user-changes.ts";
+import { submitPost } from "#web/server/functions.ts";
+import { signedOutMessages } from "#web/signed-out-messages.ts";
 
 const root = getRouteApi("__root__");
 

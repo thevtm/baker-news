@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 
-import { signedOutMessages } from "../signed-out-messages.ts";
+import { signedOutMessages } from "#web/signed-out-messages.ts";
+
 import { userChanges } from "./user-changes.ts";
 
 /** Whether the textarea is on the page and has text that would be lost without it. */

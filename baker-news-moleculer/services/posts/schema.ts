@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, index, integer, pgSchema, primaryKey, timestamp, varchar } from "drizzle-orm/pg-core";
 
-import { handledMessagesTable } from "../../db/handled-messages.ts";
-import { outboxTable } from "../../db/outbox.ts";
+import { handledMessagesTable } from "#db/handled-messages.ts";
+import { outboxTable } from "#db/outbox.ts";
 
 /** Tables of the posts service. Other services must call its actions instead of reading these. */
 export const postsSchema = pgSchema("posts");

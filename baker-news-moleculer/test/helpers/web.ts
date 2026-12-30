@@ -5,13 +5,14 @@ import { type AddressInfo, createServer } from "node:net";
 
 import type { Page } from "@playwright/test";
 
-import { createChannels, natsUrl } from "../../moleculer.config.ts";
-import CommentsWorkerService from "../../services/comments/comments--worker.service.ts";
-import CommentsService from "../../services/comments/comments.service.ts";
-import PostsWorkerService from "../../services/posts/posts--worker.service.ts";
-import PostsService from "../../services/posts/posts.service.ts";
-import UsersWorkerService from "../../services/users/users--worker.service.ts";
-import UsersService from "../../services/users/users.service.ts";
+import { createChannels, natsUrl } from "#moleculer.config.ts";
+import CommentsWorkerService from "#services/comments/comments--worker.service.ts";
+import CommentsService from "#services/comments/comments.service.ts";
+import PostsWorkerService from "#services/posts/posts--worker.service.ts";
+import PostsService from "#services/posts/posts.service.ts";
+import UsersWorkerService from "#services/users/users--worker.service.ts";
+import UsersService from "#services/users/users.service.ts";
+
 import { startBrokerWith } from "./broker.ts";
 import { createTestDatabase } from "./database.ts";
 import { deleteStreams } from "./nats.ts";

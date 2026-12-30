@@ -5,12 +5,13 @@ import { setTimeout } from "node:timers/promises";
 import { asc } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
-import { handleOnce } from "../../db/handled-messages.ts";
-import { addPost, startBroker } from "../../test/helpers/broker.ts";
-import { createTestDatabase } from "../../test/helpers/database.ts";
-import { call } from "../actions.ts";
-import CommentsService from "../comments/comments.service.ts";
-import { comments } from "../comments/schema.ts";
+import { handleOnce } from "#db/handled-messages.ts";
+import { call } from "#services/actions.ts";
+import CommentsService from "#services/comments/comments.service.ts";
+import { comments } from "#services/comments/schema.ts";
+import { addPost, startBroker } from "#test/helpers/broker.ts";
+import { createTestDatabase } from "#test/helpers/database.ts";
+
 import PostsWorkerService from "./posts--worker.service.ts";
 import { commentCountProgress, posts, postsHandledMessages } from "./schema.ts";
 

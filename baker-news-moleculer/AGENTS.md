@@ -40,6 +40,9 @@ Without mise, use Node 24 and pnpm 12, start PostgreSQL and NATS with `docker co
 
 - TypeScript runs in Node without a build step, so use only syntax that Node can strip: no `enum`, no `namespace`, and
   `.ts` in import paths. Only `web/` is built.
+- Import a file from the same folder or below with `./`, and any other file with a name that starts with `#`, such as
+  `#db/outbox.ts`. Never use `../`. The names are in `imports` in `package.json`, and those of the web app in
+  `web/package.json`. If you add a top-level folder that others import from, add its name to `package.json`.
 - Use pnpm. The versions of Solid 2 and TanStack Start are pinned exactly on purpose.
 - Write comments, documentation and messages to users in short, plain English. A comment says why, not what.
 

@@ -5,14 +5,15 @@ import { setTimeout } from "node:timers/promises";
 import { eq } from "drizzle-orm";
 import { ServiceBroker, type ServiceSchema } from "moleculer";
 
-import { call, type Messages } from "../services/actions.ts";
-import PostsWorkerService from "../services/posts/posts--worker.service.ts";
-import PostsService from "../services/posts/posts.service.ts";
-import { postsOutbox } from "../services/posts/schema.ts";
-import { usersOutbox } from "../services/users/schema.ts";
-import UsersWorkerService from "../services/users/users--worker.service.ts";
-import UsersService from "../services/users/users.service.ts";
-import { createTestDatabase } from "../test/helpers/database.ts";
+import { call, type Messages } from "#services/actions.ts";
+import PostsWorkerService from "#services/posts/posts--worker.service.ts";
+import PostsService from "#services/posts/posts.service.ts";
+import { postsOutbox } from "#services/posts/schema.ts";
+import { usersOutbox } from "#services/users/schema.ts";
+import UsersWorkerService from "#services/users/users--worker.service.ts";
+import UsersService from "#services/users/users.service.ts";
+import { createTestDatabase } from "#test/helpers/database.ts";
+
 import { type Outbox, saveMessages } from "./outbox.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;

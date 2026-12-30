@@ -40,7 +40,7 @@ before(async () => {
   const { port } = proxy.address() as AddressInfo;
   // Set before anything loads the config, which reads the address only once. So the imports above must not load it
   process.env.NATS_URL = `nats://localhost:${port}`;
-  const { default: config, createChannels } = await import("../moleculer.config.ts");
+  const { default: config, createChannels } = await import("#moleculer.config.ts");
   broker = new ServiceBroker({ ...config, namespace, middlewares: [createChannels()], logger: false });
   broker.createService({
     name: "receiver",

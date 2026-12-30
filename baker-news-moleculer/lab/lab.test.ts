@@ -4,7 +4,8 @@ import { after, before, test } from "node:test";
 
 import { ServiceBroker } from "moleculer";
 
-import { findFreePort } from "../test/helpers/web.ts";
+import { findFreePort } from "#test/helpers/web.ts";
+
 import lab from "./lab.service.ts";
 
 let broker: ServiceBroker;

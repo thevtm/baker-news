@@ -1,9 +1,10 @@
 import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
 
-import type { DatabaseSettings } from "../../db/mixin.ts";
-import { type OutboxVars, OutboxWriterMixin, saveMessages } from "../../db/outbox.ts";
-import { type ActionContext, type ActionResult, broadcast, call } from "../actions.ts";
+import type { DatabaseSettings } from "#db/mixin.ts";
+import { type OutboxVars, OutboxWriterMixin, saveMessages } from "#db/outbox.ts";
+import { type ActionContext, type ActionResult, broadcast, call } from "#services/actions.ts";
+
 import { rebuildCommentList, saveCommentChanged } from "./comment-list.ts";
 import { commentList, comments, commentsOutbox, commentVotes } from "./schema.ts";
 

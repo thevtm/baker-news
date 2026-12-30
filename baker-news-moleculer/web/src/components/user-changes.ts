@@ -1,7 +1,7 @@
 import { type AnyRouter, useRouter } from "@tanstack/solid-router";
 import { createEffect, createSignal } from "solid-js";
 
-import { getCurrentUser } from "../server/functions.ts";
+import { getCurrentUser } from "#web/server/functions.ts";
 
 const RETRY_MS = 5_000;
 

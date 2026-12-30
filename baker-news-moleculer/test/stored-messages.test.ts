@@ -7,16 +7,17 @@ import { setTimeout } from "node:timers/promises";
 import { asc, eq, sql } from "drizzle-orm";
 import type { ServiceBroker, ServiceSchema } from "moleculer";
 
-import { call } from "../services/actions.ts";
-import CommentsWorkerService from "../services/comments/comments--worker.service.ts";
-import CommentsService from "../services/comments/comments.service.ts";
-import { commentAuthors, commentList, comments, commentsOutbox, commentVotes } from "../services/comments/schema.ts";
-import PostsWorkerService from "../services/posts/posts--worker.service.ts";
-import PostsService from "../services/posts/posts.service.ts";
-import { authors, postList, posts, postsHandledMessages, postsOutbox, postVotes } from "../services/posts/schema.ts";
-import { users, usersOutbox } from "../services/users/schema.ts";
-import UsersWorkerService from "../services/users/users--worker.service.ts";
-import UsersService from "../services/users/users.service.ts";
+import { call } from "#services/actions.ts";
+import CommentsWorkerService from "#services/comments/comments--worker.service.ts";
+import CommentsService from "#services/comments/comments.service.ts";
+import { commentAuthors, commentList, comments, commentsOutbox, commentVotes } from "#services/comments/schema.ts";
+import PostsWorkerService from "#services/posts/posts--worker.service.ts";
+import PostsService from "#services/posts/posts.service.ts";
+import { authors, postList, posts, postsHandledMessages, postsOutbox, postVotes } from "#services/posts/schema.ts";
+import { users, usersOutbox } from "#services/users/schema.ts";
+import UsersWorkerService from "#services/users/users--worker.service.ts";
+import UsersService from "#services/users/users.service.ts";
+
 import { addPost, isCommentListCurrent, isPostListCurrent, startNode } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
 import { deleteStreams } from "./helpers/nats.ts";

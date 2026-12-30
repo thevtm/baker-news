@@ -1,9 +1,10 @@
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
-import type { Database } from "../../db/index.ts";
-import type { Outbox } from "../../db/outbox.ts";
-import { call } from "../actions.ts";
+import type { Database } from "#db/index.ts";
+import type { Outbox } from "#db/outbox.ts";
+import { call } from "#services/actions.ts";
+
 import { savePostChanged } from "./post-list.ts";
 import { commentCountProgress, posts, postsHandledMessages } from "./schema.ts";
 

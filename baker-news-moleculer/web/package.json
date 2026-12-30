@@ -3,6 +3,12 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#web/*": "./src/*",
+    "#console/*": "./console/*",
+    "#services/*": "baker-news-moleculer/services/*",
+    "#moleculer.config.ts": "baker-news-moleculer/moleculer.config.ts"
+  },
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
@@ -13,6 +19,7 @@
     "@solidjs/web": "2.0.6",
     "@tanstack/solid-router": "2.0.0-rc.12",
     "@tanstack/solid-start": "2.0.0-rc.12",
+    "baker-news-moleculer": "workspace:*",
     "moleculer": "^0.15.2",
     "nats": "^2.29.3",
     "solid-js": "2.0.6",

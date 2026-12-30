@@ -6,8 +6,9 @@ import { setTimeout } from "node:timers/promises";
 import { ServiceBroker } from "moleculer";
 import { connect, type JsMsg, type NatsConnection } from "nats";
 
-import config, { createChannels, natsUrl } from "../moleculer.config.ts";
-import { deleteStreams } from "../test/helpers/nats.ts";
+import config, { createChannels, natsUrl } from "#moleculer.config.ts";
+import { deleteStreams } from "#test/helpers/nats.ts";
+
 import { PatientNatsAdapter } from "./adapter.ts";
 import { listFailedMessages, replayFailedMessage } from "./failed.ts";
 

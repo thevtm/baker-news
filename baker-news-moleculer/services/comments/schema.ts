@@ -1,6 +1,6 @@
 import { type AnyPgColumn, index, integer, pgSchema, primaryKey, timestamp, varchar } from "drizzle-orm/pg-core";
 
-import { outboxTable } from "../../db/outbox.ts";
+import { outboxTable } from "#db/outbox.ts";
 
 /** Tables of the comments service. Other services must call its actions instead of reading these. */
 export const commentsSchema = pgSchema("comments");

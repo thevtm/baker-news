@@ -4,7 +4,8 @@ import { asc, eq } from "drizzle-orm";
 import { integer, jsonb, type PgSchema, timestamp, varchar } from "drizzle-orm/pg-core";
 import type { ServiceBroker, ServiceSchema } from "moleculer";
 
-import type { Messages } from "../services/actions.ts";
+import type { Messages } from "#services/actions.ts";
+
 import type { Transaction } from "./index.ts";
 import { DatabaseMixin, type DatabaseVars } from "./mixin.ts";
 

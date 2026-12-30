@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { integer, pgSchema, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 
-import { outboxTable } from "../../db/outbox.ts";
+import { outboxTable } from "#db/outbox.ts";
 
 /** Tables of the users service and its worker. Other services must call its actions instead of reading these. */
 export const usersSchema = pgSchema("users");

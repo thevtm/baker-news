@@ -3,9 +3,10 @@ import { setTimeout } from "node:timers/promises";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
 
-import type { DatabaseSettings } from "../../db/mixin.ts";
-import { type OutboxVars, OutboxWriterMixin } from "../../db/outbox.ts";
-import { type ActionContext, type ActionResult, broadcast, type Meta, type Post } from "../actions.ts";
+import type { DatabaseSettings } from "#db/mixin.ts";
+import { type OutboxVars, OutboxWriterMixin } from "#db/outbox.ts";
+import { type ActionContext, type ActionResult, broadcast, type Meta, type Post } from "#services/actions.ts";
+
 import { rebuildPostList, savePostChanged } from "./post-list.ts";
 import { authors, postList, posts, postVotes } from "./schema.ts";
 

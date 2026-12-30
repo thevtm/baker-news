@@ -1,9 +1,10 @@
 import { test } from "@playwright/test";
 
-import { commentVotes } from "../../services/comments/schema.ts";
-import { postVotes } from "../../services/posts/schema.ts";
-import { addComment, addPost, addUser } from "../helpers/broker.ts";
-import { signIn, startWebApp, type WebApp } from "../helpers/web.ts";
+import { commentVotes } from "#services/comments/schema.ts";
+import { postVotes } from "#services/posts/schema.ts";
+import { addComment, addPost, addUser } from "#test/helpers/broker.ts";
+import { signIn, startWebApp, type WebApp } from "#test/helpers/web.ts";
+
 import { expectScreenshot } from "./screenshot.ts";
 
 const HOUR = 60 * 60 * 1000;

@@ -1,8 +1,8 @@
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/solid-router";
 import { createSignal } from "solid-js";
 
-import { announceUserChange } from "../components/user-changes.ts";
-import { signIn } from "../server/functions.ts";
+import { announceUserChange } from "#web/components/user-changes.ts";
+import { signIn } from "#web/server/functions.ts";
 
 export const Route = createFileRoute("/sign-in")({ component: SignInPage });
 

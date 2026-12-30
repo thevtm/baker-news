@@ -18,7 +18,7 @@ export type Graph = {
   /** Which of the files are only for tests. */
   tests: string[];
   links: Link[];
-  /** Relative imports of files that don't exist, and calls and messages that no file handles. */
+  /** Imports of files that don't exist, and calls and messages that no file handles. */
   problems: string[];
 };
 
@@ -136,16 +136,44 @@ function readNames(code: string) {
 
 const isTest = (path: string) => /(^test\/|\.test\.tsx?$)/.test(path);
 
+type Package = { folder: string; name?: string; imports?: Record<string, string> };
+
+/**
+ * Returns the path that an import points to, or nothing if it is a package. Names that start with `#` are in `imports` of
+ * the closest package.json. They point to a file of that package, or of another package in this project.
+ */
+function pathOf(source: string, from: string, packages: Package[]) {
+  if (source.startsWith(".")) return posix.join(posix.dirname(from), source);
+  if (!source.startsWith("#")) return;
+  const own = packages
+    .filter(({ folder }) => folder === "." || from.startsWith(`${folder}/`))
+    .toSorted((a, b) => b.folder.length - a.folder.length)[0];
+  for (const [name, target] of Object.entries(own?.imports ?? {})) {
+    const [start, end] = name.split("*") as [string, string?];
+    if (end === undefined ? source !== name : !source.startsWith(start)) continue;
+    const path = target.replace("*", () => source.slice(start.length));
+    if (path.startsWith("./")) return posix.join(own!.folder, path);
+    const other = packages.find((option) => option.name && path.startsWith(`${option.name}/`));
+    return other && posix.join(other.folder, path.slice(other.name!.length + 1));
+  }
+  return source; // no such name, so there is no such file
+}
+
 /** Finds the links between the files in `cwd`. It reads the files as they are now, committed or not. */
 export function readGraph(cwd: string): Graph {
-  const patterns = ["*.ts", "*.tsx", "*.css"];
+  const patterns = ["*.ts", "*.tsx", "*.css", "package.json", "*/package.json"];
   const args = ["ls-files", "--cached", "--others", "--exclude-standard", "--deduplicate", "-z", "--", ...patterns];
-  const files = execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: Infinity })
+  const listed = execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: Infinity })
     .split("\0")
     .filter((path) => path && existsSync(join(cwd, path)))
     .toSorted();
-  const known = new Set(files);
   const read = (path: string) => readFileSync(join(cwd, path), "utf8");
+  const isPackage = (path: string) => posix.basename(path) === "package.json";
+  const packages = listed
+    .filter(isPackage)
+    .map((path): Package => ({ ...(JSON.parse(read(path)) as object), folder: posix.dirname(path) }));
+  const files = listed.filter((path) => !isPackage(path));
+  const known = new Set(files);
   const code = new Map<string, FileContent>(
     files.filter((path) => !path.endsWith(".css")).map((path) => [path, readFile(path, read(path))]),
   );
@@ -169,8 +197,8 @@ export function readGraph(cwd: string): Graph {
 
   for (const [from, { imports, args, requests }] of code) {
     for (const { source, typeOnly } of imports) {
-      if (!source.startsWith(".")) continue; // a package
-      const path = posix.join(posix.dirname(from), source.split("?")[0]!); // Vite allows "styles.css?url"
+      const path = pathOf(source.split("?")[0]!, from, packages); // Vite allows "styles.css?url"
+      if (!path) continue; // a package
       // The generated route tree leaves out the extension
       const to = [path, `${path}.ts`, `${path}.tsx`].find((option) => known.has(option));
       if (!to) problems.add(`${from} imports ${source}, which is not a code file here`);
