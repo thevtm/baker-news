@@ -9,6 +9,10 @@ const RETRY_DELAYS = [1_000, 5_000, 15_000, 30_000, 60_000, 120_000];
 // How long to wait if a message can't be moved to FAILED_MESSAGES
 const MOVE_RETRY_DELAY = 30_000;
 
+// How long NATS waits before it sends a message again that arrived while the service was stopping. Without a wait, the
+// stopping service could get it again many times, and each time counts as an attempt
+const STOPPING_RETRY_DELAY = 200;
+
 // How often to tell NATS that a handler is still running
 const WORKING_INTERVAL = 10_000;
 
@@ -39,6 +43,8 @@ function getReason(error: unknown) {
  * The NATS adapter of @moleculer/channels, changed so that it does not lose messages:
  * - It waits longer and longer between retries. The original retries at once, so a short outage uses up all attempts.
  * - It never handles a message again while an earlier attempt is still running, for example with a slow database.
+ * - It gives back a message that arrives while the service stops. The original ignores it, and NATS then sends nothing in
+ *   that channel for 30 seconds, also not to the service after a restart.
  * - A message that can't be moved to FAILED_MESSAGES stays in its channel. The original drops it.
  */
 export class PatientNatsAdapter extends Adapters.NATS {
@@ -64,6 +70,7 @@ export class PatientNatsAdapter extends Adapters.NATS {
   override createConsumerHandler(channel: Channel): MessageHandler {
     const handle = super.createConsumerHandler(channel);
     return async (error, message) => {
+      if (message && (channel as { unsubscribing?: boolean }).unsubscribing) return message.nak(STOPPING_RETRY_DELAY);
       if (message) {
         const reject = message.nak.bind(message);
         // The original calls this without a delay

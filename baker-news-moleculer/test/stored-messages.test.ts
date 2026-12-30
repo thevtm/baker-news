@@ -14,7 +14,7 @@ import PostsService from "../services/posts/posts.service.ts";
 import { authors, postList, posts, postsHandledMessages, postsOutbox, postVotes } from "../services/posts/schema.ts";
 import { users, usersOutbox } from "../services/users/schema.ts";
 import UsersService from "../services/users/users.service.ts";
-import { addPost, startNode } from "./helpers/broker.ts";
+import { addPost, isPostListCurrent, startNode } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
 import { deleteStreams } from "./helpers/nats.ts";
 
@@ -179,6 +179,32 @@ test("the post list shows new posts, votes, comments and names", { timeout: 15_0
   assert.deepEqual([post?.id, post?.title, post?.score, post?.vote], [id, "Fresh bread", 1, "up"]);
   assert.deepEqual(post?.author, author);
   assert.equal(others.length, 0);
+});
+
+test("the post list stays up to date when the service restarts under load", { timeout: 25_000 }, async () => {
+  const broker = await start(PostsService);
+  const voter = await startNode(namespace, database.url, { ...PostsService, channels: {} });
+  running.push(voter);
+  const id = await addPost(database.db);
+
+  // Votes keep arriving in the channel while the first service stops
+  let isVoting = true;
+  const voting = (async () => {
+    for (let userId = 1; isVoting; userId++) {
+      await call(voter, "posts.vote", { id, vote: "up" }, { meta: { user: { id: userId } } });
+    }
+  })();
+  await setTimeout(300);
+  await stop(broker);
+  isVoting = false;
+  await voting;
+
+  await start(PostsService);
+  const startTime = Date.now();
+  while (!(await isPostListCurrent(database.db))) {
+    assert.ok(Date.now() - startTime < 10_000, "NATS waits 30 seconds for an answer to a message that was ignored");
+    await setTimeout(50);
+  }
 });
 
 test("messages sent during a database outage are handled afterwards", { timeout: 30_000 }, async () => {
