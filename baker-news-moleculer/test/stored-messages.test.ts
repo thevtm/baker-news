@@ -4,10 +4,11 @@ import { readFile } from "node:fs/promises";
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 
-import { asc, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { ServiceBroker, ServiceSchema } from "moleculer";
 
 import { call } from "../services/actions.ts";
+import CommentsWorkerService from "../services/comments/comments--worker.service.ts";
 import CommentsService from "../services/comments/comments.service.ts";
 import { commentAuthors, commentList, comments, commentsOutbox, commentVotes } from "../services/comments/schema.ts";
 import PostsService from "../services/posts/posts.service.ts";
@@ -15,7 +16,7 @@ import { authors, postList, posts, postsHandledMessages, postsOutbox, postVotes 
 import { users, usersOutbox } from "../services/users/schema.ts";
 import UsersWorkerService from "../services/users/users--worker.service.ts";
 import UsersService from "../services/users/users.service.ts";
-import { addPost, isPostListCurrent, startNode } from "./helpers/broker.ts";
+import { addPost, isCommentListCurrent, isPostListCurrent, startNode } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
 import { deleteStreams } from "./helpers/nats.ts";
 
@@ -138,6 +139,57 @@ test("people can sign in while the worker is down, and it sends the messages lat
   assert.deepEqual(await knownAuthors(), [alice]);
 });
 
+test("people can comment while the worker is down, and it sends the messages later", { timeout: 15_000 }, async () => {
+  await start(PostsService);
+  const broker = await start(CommentsService);
+  const postId = await addPost(database.db);
+  await broker.waitForServices("posts", 5_000);
+  const { id } = await comment(broker, postId);
+  await call(broker, "comments.vote", { id, vote: "up" }, { meta: { user: { id: 1 } } });
+  await setTimeout(1_500); // longer than the time between two checks of the outbox
+  assert.equal(await database.db.$count(commentsOutbox), 3); // one for the count, and two for the list
+  assert.equal(await database.db.$count(commentList), 0);
+
+  await start(CommentsWorkerService);
+  await until(async () => (await isCommentListCurrent(database.db)) && (await commentCounts())[0] === 1);
+  const [listed] = (await call(broker, "comments.list", { postId })).comments;
+  assert.deepEqual([listed?.id, listed?.score], [id, 1]);
+});
+
+test("the comments worker continues where the comments service stopped", { timeout: 15_000 }, async () => {
+  // Before the split, the comments service handled these messages itself
+  let received = 0;
+  const receive = () => {
+    received++;
+  };
+  const oldService = { name: "comments", channels: { "users.created": receive, "comments.changed": receive } };
+  const sender = await startNode(namespace, database.url);
+  running.push(sender);
+  /** Sends a message about a user and one about a comment, both with this ID. */
+  const send = async (id: number) => {
+    await sender.sendToChannel("users.created", { id, username: `user-${id}` });
+    const comment = { id, postId: 1, parentId: null, authorId: id, content: "Tasty", score: 0, version: 0 };
+    await sender.sendToChannel("comments.changed", { ...comment, createdAt: new Date().toISOString() });
+  };
+
+  const oldBroker = await start(oldService);
+  for (const id of [1, 2]) await send(id);
+  await until(async () => received === 4);
+  await stop(oldBroker);
+  await send(3);
+
+  await start(CommentsWorkerService);
+  await send(4);
+  // NATS sends the messages of a channel in order, so repeats of the first two would be here by now
+  const { db } = database;
+  await until(async () => (await db.$count(commentAuthors, eq(commentAuthors.id, 4))) === 1);
+  await until(async () => (await db.$count(commentList, eq(commentList.commentId, 4))) === 1);
+  const names = await db.select({ id: commentAuthors.id }).from(commentAuthors).orderBy(asc(commentAuthors.id));
+  const listed = await db.select({ id: commentList.commentId }).from(commentList).orderBy(asc(commentList.commentId));
+  assert.deepEqual(names, [{ id: 3 }, { id: 4 }]);
+  assert.deepEqual(listed, [{ id: 3 }, { id: 4 }]);
+});
+
 test("a repeated message changes nothing", { timeout: 15_000 }, async () => {
   const failed: unknown[] = [];
   await start({ name: "failures", channels: { FAILED_MESSAGES: (payload: unknown) => void failed.push(payload) } });
@@ -157,7 +209,7 @@ test("a service that is added later learns the names that others already know", 
   const alice = await signIn(await start(UsersService), "alice");
   await until(async () => (await knownAuthors()).length === 1);
 
-  await start(CommentsService);
+  await start(CommentsWorkerService);
   await until(async () => (await database.db.$count(commentAuthors)) === 1);
   assert.deepEqual(await database.db.select().from(commentAuthors), [alice]);
 });
@@ -165,6 +217,7 @@ test("a service that is added later learns the names that others already know", 
 test("the posts service counts comments and replies", { timeout: 15_000 }, async () => {
   await start(PostsService);
   const broker = await start(CommentsService);
+  await start(CommentsWorkerService);
   const postId = await addPost(database.db);
   await addPost(database.db);
 
@@ -179,6 +232,7 @@ test("the posts service counts comments and replies", { timeout: 15_000 }, async
 test("the posts service counts the replies that were sent while it was down", { timeout: 15_000 }, async () => {
   const postsBroker = await start(PostsService);
   const broker = await start(CommentsService);
+  await start(CommentsWorkerService);
   const postId = await addPost(database.db);
   await broker.waitForServices("posts", 5_000);
   const { id } = await comment(broker, postId);
@@ -199,6 +253,7 @@ test("the post list shows new posts, votes, comments and names", { timeout: 15_0
   const usersBroker = await start(UsersService);
   await start(UsersWorkerService);
   const commentsBroker = await start(CommentsService);
+  await start(CommentsWorkerService);
   await commentsBroker.waitForServices("posts", 5_000);
 
   const author = await signIn(usersBroker, "alice");
@@ -220,6 +275,7 @@ test("the comment list shows new comments, replies, votes and names", { timeout:
   const usersBroker = await start(UsersService);
   await start(UsersWorkerService);
   const broker = await start(CommentsService);
+  await start(CommentsWorkerService);
   const postId = await addPost(database.db);
   await broker.waitForServices("posts", 5_000);
 
@@ -313,7 +369,7 @@ test(
   "the comments service uses the newest name when old messages have the same user ID",
   { timeout: 15_000 },
   async () => {
-    const broker = await start(CommentsService);
+    const broker = await start(CommentsWorkerService);
     for (const username of ["old-name", "alice"]) await broker.sendToChannel("users.created", { id: 1, username });
     await broker.sendToChannel("users.created", { id: 2, username: "bob" });
     await until(async () => (await database.db.$count(commentAuthors)) === 2);

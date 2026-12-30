@@ -74,6 +74,8 @@ export interface Actions {
 
 /** The data of every event that this project defines. Send them with `broadcast`, so that TypeScript checks them. */
 export interface Events {
+  /** The comments service may have saved messages in its outbox. Tells its worker to send them now. */
+  "comments.messagesSaved": object;
   /** A vote changed the score of a post. */
   "posts.scoreChanged": PostScore;
   /** The users service may have saved messages in its outbox. Tells its worker to send them now. */

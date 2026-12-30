@@ -57,14 +57,18 @@ down, or no service has listened to the channel yet, the messages wait in the ta
 ## Workers
 
 A service can be split in two: one answers requests, and a worker does the work in the background. They share a folder and
-their tables, so together they still count as one service. The worker has the same name with `--worker` at the end. Only
-the `users` service is split so far:
+their tables, so together they still count as one service. The worker has the same name with `--worker` at the end. Two
+services are split so far:
 
 - [`users`](../services/users/users.service.ts) saves accounts and the messages about them.
 - [`users--worker`](../services/users/users--worker.service.ts) sends these messages.
+- [`comments`](../services/comments/comments.service.ts) saves comments and votes, and the messages about them. It also
+  reads the comment list.
+- [`comments--worker`](../services/comments/comments--worker.service.ts) sends these messages. It also handles the
+  messages that fill the [comment list](#comment-list) and the [author names](#author-names).
 
-`mise run dev` runs both in one process. They also work in [separate processes](../README.md#run-services-in-separate-processes),
-also with several of each. A slow or stopped worker then doesn't affect signing in.
+`mise run dev` runs all of them in one process. They also work in [separate processes](../README.md#run-services-in-separate-processes),
+also with several of each. A slow or stopped worker then doesn't affect signing in, commenting or voting.
 
 Instead of `OutboxMixin`, the service uses `OutboxWriterMixin` and the worker uses `OutboxSenderMixin`:
 
@@ -73,7 +77,21 @@ Instead of `OutboxMixin`, the service uses `OutboxWriterMixin` and the worker us
 3. Events are not stored, so the worker can miss one, for example in the first second after it starts. It then finds the
    message with its check every second.
 
-If the worker is down, people can still sign in. The messages wait in the outbox until the worker runs again.
+`comments` does the same with the event `comments.messagesSaved`.
+
+If a worker is down, people can still sign in, comment and vote. The messages wait in the outbox until the worker runs
+again. Until then, the comment list doesn't change, and only the
+[regular check](#wrong-comment-counts) updates the comment counts.
+
+### Moving a message handler to a worker
+
+NATS remembers which messages of a channel a service has handled. It keeps this under the name of the service, called the
+group. A worker has another name, so NATS would send it every message that is still stored, also the ones that the service
+handled long ago. The old group would stay in NATS, without a service. So when you move a handler to a worker, set its
+`group` to the old name, as `comments--worker` does. The worker then continues where the service stopped.
+
+`mise run messages:failed` shows this group as the service, so a message that `comments--worker` could not handle is
+listed under `comments`.
 
 ## Post list
 
@@ -110,7 +128,7 @@ is in [services/posts/post-list.ts](../services/posts/post-list.ts).
 The `comments` service has the same split as the [post list](#post-list). `comments.comments` and `comments.comment_votes`
 are the tables to write. `comments.comment_list` is the table to read, with one row for each comment, including the
 author's name. Each new comment or vote raises the `version` of the comment and saves a `comments.changed` message with
-the whole comment. The service handles that message itself, and writes the row. `comments.list` adds the votes of the
+the whole comment. Its [worker](#workers) sends that message, handles it too, and writes the row. `comments.list` adds the votes of the
 signed-in user.
 
 - The list is normally up to date within a few milliseconds. The page shows your new comment and your vote by itself,
@@ -149,8 +167,8 @@ another service's data, stored for one purpose. Showing posts then needs no call
 If the `posts` service is down, the message waits, and the service catches up when it runs again. Until the name arrives,
 which normally takes a few milliseconds, the post list shows "unknown user".
 
-The `comments` service has a copy too, in `comments.authors`, which works the same way and also fills the
-[comment list](#comment-list).
+The `comments` service has a copy too, in `comments.authors`. It works the same way, but the service's worker handles the
+message. It also fills the [comment list](#comment-list).
 
 Usernames can't change. If that becomes possible, the message needs a version, because an old name could arrive after a
 newer one.

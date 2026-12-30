@@ -3,6 +3,7 @@ import { ServiceBroker } from "moleculer";
 
 import config from "../moleculer.config.ts";
 import { call, type User } from "../services/actions.ts";
+import CommentsWorkerService from "../services/comments/comments--worker.service.ts";
 import CommentsService from "../services/comments/comments.service.ts";
 import PostsService from "../services/posts/posts.service.ts";
 import UsersWorkerService from "../services/users/users--worker.service.ts";
@@ -58,6 +59,7 @@ if (import.meta.main) {
   broker.createService(UsersWorkerService);
   broker.createService(PostsService);
   broker.createService(CommentsService);
+  broker.createService(CommentsWorkerService);
   await broker.start();
   try {
     await seed(broker);

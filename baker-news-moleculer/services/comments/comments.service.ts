@@ -2,9 +2,9 @@ import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
 
 import type { DatabaseSettings } from "../../db/mixin.ts";
-import { OutboxMixin, type OutboxVars, saveMessages } from "../../db/outbox.ts";
-import { type ActionContext, type ActionResult, call, type Messages } from "../actions.ts";
-import { rebuildCommentList, saveAuthor, saveCommentChanged, updateCommentList } from "./comment-list.ts";
+import { type OutboxVars, OutboxWriterMixin, saveMessages } from "../../db/outbox.ts";
+import { type ActionContext, type ActionResult, broadcast, call } from "../actions.ts";
+import { rebuildCommentList, saveCommentChanged } from "./comment-list.ts";
 import { commentList, comments, commentsOutbox, commentVotes } from "./schema.ts";
 
 // With the longest comments, a page is about 600 KB. NATS refuses messages of more than 1 MB.
@@ -40,22 +40,13 @@ function toThreads(items: ThreadItem[]) {
   return threads;
 }
 
-/** Comments on posts, replies to them, and the votes on both. */
+/**
+ * Comments on posts, replies to them, and the votes on both. Answers requests, and leaves the work in the background to
+ * the `comments--worker` service.
+ */
 const CommentsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
   name: "comments",
-  mixins: [OutboxMixin(commentsOutbox)],
-
-  channels: {
-    /** Copies the name of a new user. The same message can arrive twice, and the second one changes nothing */
-    async "users.created"(user: Messages["users.created"]) {
-      await saveAuthor(this.db, user);
-    },
-
-    /** Shows a new or changed comment in the comment list. This service sends these messages itself */
-    async "comments.changed"(comment: Messages["comments.changed"]) {
-      await updateCommentList(this.db, [comment]);
-    },
-  },
+  mixins: [OutboxWriterMixin((broker) => broadcast(broker, "comments.messagesSaved", {}))],
 
   actions: {
     /**
