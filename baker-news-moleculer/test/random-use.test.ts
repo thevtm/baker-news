@@ -11,6 +11,7 @@ import { connect } from "nats";
 import { listFailedMessages } from "../messages/failed.ts";
 import { natsUrl } from "../moleculer.config.ts";
 import { call, type Comment, type Post, type Vote } from "../services/actions.ts";
+import CommentsWorkerService from "../services/comments/comments--worker.service.ts";
 import CommentsService from "../services/comments/comments.service.ts";
 import { commentAuthors, comments as commentsTable, commentsOutbox } from "../services/comments/schema.ts";
 import PostsService from "../services/posts/posts.service.ts";
@@ -34,6 +35,7 @@ const services = {
   "users--worker": UsersWorkerService,
   posts: PostsService,
   comments: CommentsService,
+  "comments--worker": CommentsWorkerService,
 };
 type ServiceName = keyof typeof services;
 const serviceNames = Object.keys(services) as ServiceName[];
