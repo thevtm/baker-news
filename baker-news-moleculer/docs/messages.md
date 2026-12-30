@@ -66,7 +66,10 @@ app also waits until the post is in the list, for up to a second, so that you fi
 the page of a post is always up to date. That matters because it opens right after someone submits the post.
 
 If the list is ever wrong, for example after you changed the database by hand, run `call posts.rebuildList` in the REPL.
-It writes every post to the list again, also while the app is in use.
+It writes every post to the list again and removes the ones that no longer exist, also while the app is in use.
+
+The migration that adds the list copies the posts that exist at that moment. If the app was running then, rebuild the list
+after you restart it.
 
 When you add code that changes a post, raise its `version` and call `savePostChanged` in the same transaction. The code
 is in [services/posts/post-list.ts](../services/posts/post-list.ts).

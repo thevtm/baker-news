@@ -159,7 +159,7 @@ test("waits until a new post is in the list, for up to a second", async () => {
   assert.deepEqual(await waiting, { listed: true });
 });
 
-test("a rebuild adds missing posts and repairs wrong ones", async () => {
+test("a rebuild adds missing posts, repairs wrong ones and removes deleted ones", async () => {
   await addAuthor(database.db, alice);
   // More than fit in one batch
   const many = Array(1_001).fill({ title: "Fresh bread", url: "https://example.com", authorId: 1, score: 3 });
@@ -169,6 +169,7 @@ test("a rebuild adds missing posts and repairs wrong ones", async () => {
   assert.equal(built.length, 1_001);
   assert.ok(built.every(({ score, authorName }) => score === 3 && authorName === "alice"));
 
+  await updatePostList(database.db, [change({ id: 2 ** 31 - 1 })]); // no such post
   await database.db.update(postList).set({ score: 100, authorName: null }).where(eq(postList.postId, built[0]!.postId));
   await call(broker, "posts.rebuildList", {});
   assert.deepEqual(await rows(), built);

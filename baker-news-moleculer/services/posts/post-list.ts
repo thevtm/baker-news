@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, gt, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, gt, inArray, isNull, lte, notExists, sql } from "drizzle-orm";
 
 import type { Database } from "../../db/index.ts";
 import { saveMessages } from "../../db/outbox.ts";
@@ -64,8 +64,12 @@ export async function addAuthor(db: Database, { id, username }: User) {
   });
 }
 
-/** Writes every post to the post list again, while the service keeps working. Returns the number of posts. */
+/**
+ * Writes every post to the post list again, and removes the ones that no longer exist, while the service keeps working.
+ * Returns the number of posts.
+ */
 export async function rebuildPostList(db: Database) {
+  await db.delete(postList).where(notExists(db.select().from(posts).where(eq(posts.id, postList.postId))));
   let count = 0;
   let lastId = 0;
   while (true) {
