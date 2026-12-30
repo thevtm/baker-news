@@ -5,9 +5,10 @@ import { setTimeout } from "node:timers/promises";
 import { eq, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
-import { startBroker } from "../../test/helpers/broker.ts";
-import { createTestDatabase } from "../../test/helpers/database.ts";
-import { call, type User } from "../actions.ts";
+import { call, type User } from "#services/actions.ts";
+import { startBroker } from "#test/helpers/broker.ts";
+import { createTestDatabase } from "#test/helpers/database.ts";
+
 import { users, usersOutbox } from "./schema.ts";
 import UsersService from "./users.service.ts";
 

@@ -1,14 +1,14 @@
 import { createFileRoute, getRouteApi, Link, notFound, useRouter } from "@tanstack/solid-router";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import type { Comment } from "../../../services/actions.ts";
-import { CommentForm, hasText } from "../components/comment-form.tsx";
-import { CommentItem } from "../components/comment-item.tsx";
-import { createLiveUpdates } from "../components/live-updates.ts";
-import { PostItem } from "../components/post-item.tsx";
-import { loadOrKeep, refreshPage } from "../components/user-changes.ts";
-import { validatePageSearch } from "../page-search.ts";
-import { createComment, getPostWithComments } from "../server/functions.ts";
+import type { Comment } from "#services/actions.ts";
+import { CommentForm, hasText } from "#web/components/comment-form.tsx";
+import { CommentItem } from "#web/components/comment-item.tsx";
+import { createLiveUpdates } from "#web/components/live-updates.ts";
+import { PostItem } from "#web/components/post-item.tsx";
+import { loadOrKeep, refreshPage } from "#web/components/user-changes.ts";
+import { validatePageSearch } from "#web/page-search.ts";
+import { createComment, getPostWithComments } from "#web/server/functions.ts";
 
 const root = getRouteApi("__root__");
 

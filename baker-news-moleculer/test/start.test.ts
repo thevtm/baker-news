@@ -7,7 +7,8 @@ import { setTimeout } from "node:timers/promises";
 
 import { sql } from "drizzle-orm";
 
-import { postList } from "../services/posts/schema.ts";
+import { postList } from "#services/posts/schema.ts";
+
 import { addPost, addUser } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
 import { findFreePort } from "./helpers/web.ts";

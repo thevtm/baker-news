@@ -1,6 +1,7 @@
 import { integer, type PgSchema, primaryKey, timestamp, varchar } from "drizzle-orm/pg-core";
 
-import type { Messages } from "../services/actions.ts";
+import type { Messages } from "#services/actions.ts";
+
 import type { Transaction } from "./index.ts";
 
 /** Defines a table for the messages that a service has handled. Each service that uses `handleOnce` needs its own. */

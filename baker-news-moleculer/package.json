@@ -3,6 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#db/*": "./db/*",
+    "#messages/*": "./messages/*",
+    "#services/*": "./services/*",
+    "#test/*": "./test/*",
+    "#moleculer.config.ts": "./moleculer.config.ts"
+  },
   "scripts": {
     "runner": "node node_modules/moleculer/bin/moleculer-runner.mjs --config moleculer.config.ts --mask \"**/*.service.ts\"",
     "dev": "pnpm run --reporter=append-only \"/^dev:/\"",

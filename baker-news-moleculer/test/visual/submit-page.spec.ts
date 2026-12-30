@@ -1,6 +1,7 @@
 import { test } from "@playwright/test";
 
-import { signIn, startWebApp, type WebApp } from "../helpers/web.ts";
+import { signIn, startWebApp, type WebApp } from "#test/helpers/web.ts";
+
 import { expectScreenshot } from "./screenshot.ts";
 
 let app: WebApp;

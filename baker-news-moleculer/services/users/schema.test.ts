@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { createTestDatabase } from "../../test/helpers/database.ts";
+import { createTestDatabase } from "#test/helpers/database.ts";
+
 import { users } from "./schema.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;

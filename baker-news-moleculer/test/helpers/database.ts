@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import type { PgTable } from "drizzle-orm/pg-core";
 
-import { connect, databaseUrl } from "../../db/index.ts";
+import { connect, databaseUrl } from "#db/index.ts";
 
 /** Creates an empty, migrated database, so that test files can run at the same time without sharing data. */
 export async function createTestDatabase() {

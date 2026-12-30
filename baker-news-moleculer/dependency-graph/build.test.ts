@@ -83,6 +83,31 @@ test("finds imports, and which ones are only for types", async (t) => {
   assert.deepEqual(readGraph(cwd).problems, []);
 });
 
+test("follows the # names of the closest package.json", async (t) => {
+  const cwd = await createRepository(t, {
+    "package.json": JSON.stringify({ name: "root", imports: { "#db/*": "./db/*", "#config.ts": "./config.ts" } }),
+    "web/package.json": JSON.stringify({
+      name: "web",
+      imports: { "#db/*": "root/db/*", "#web/*": "./src/*", "#solid": "solid-js" },
+    }),
+    "config.ts": 'import type { Database } from "#db/index.ts";',
+    "db/index.ts": 'import "#config.ts"; import "#web/page.ts"; import "#db/missing.ts";',
+    "web/src/page.ts": 'import "#db/index.ts"; import "#web/style.css?url"; import "#solid";',
+    "web/src/style.css": "",
+  });
+
+  assert.deepEqual(linksOf(cwd), [
+    "config.ts > db/index.ts, type import",
+    "db/index.ts > config.ts, import",
+    "web/src/page.ts > db/index.ts, import",
+    "web/src/page.ts > web/src/style.css, import",
+  ]);
+  assert.deepEqual(readGraph(cwd).problems, [
+    "db/index.ts imports #web/page.ts, which is not a code file here",
+    "db/index.ts imports #db/missing.ts, which is not a code file here",
+  ]);
+});
+
 test("finds calls, events and stored messages by their names", async (t) => {
   const cwd = await createRepository(t, {
     ...services,

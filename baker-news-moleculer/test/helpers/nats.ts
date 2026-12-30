@@ -1,6 +1,6 @@
 import { connect } from "nats";
 
-import { natsUrl } from "../../moleculer.config.ts";
+import { natsUrl } from "#moleculer.config.ts";
 
 /** Removes the stored messages of a test run, or NATS would keep them. */
 export async function deleteStreams(namespace: string) {

@@ -3,9 +3,10 @@ import { after, afterEach, before, beforeEach, test } from "node:test";
 
 import { type Browser, chromium, type Page } from "@playwright/test";
 
-import { call } from "../services/actions.ts";
-import { commentList, comments, commentVotes } from "../services/comments/schema.ts";
-import { postList, posts } from "../services/posts/schema.ts";
+import { call } from "#services/actions.ts";
+import { commentList, comments, commentVotes } from "#services/comments/schema.ts";
+import { postList, posts } from "#services/posts/schema.ts";
+
 import {
   addComment,
   addComments,

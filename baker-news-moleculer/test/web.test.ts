@@ -3,10 +3,11 @@ import { after, afterEach, before, beforeEach, test } from "node:test";
 
 import { type Browser, chromium, type Page } from "@playwright/test";
 
-import { broadcast, call } from "../services/actions.ts";
-import PostsService from "../services/posts/posts.service.ts";
-import { posts, postVotes } from "../services/posts/schema.ts";
-import { users } from "../services/users/schema.ts";
+import { broadcast, call } from "#services/actions.ts";
+import PostsService from "#services/posts/posts.service.ts";
+import { posts, postVotes } from "#services/posts/schema.ts";
+import { users } from "#services/users/schema.ts";
+
 import { addPost, addUser, deletePosts } from "./helpers/broker.ts";
 import { signIn, startWebApp, type WebApp } from "./helpers/web.ts";
 

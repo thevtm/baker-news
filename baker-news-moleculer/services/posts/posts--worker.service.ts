@@ -3,10 +3,11 @@ import { setTimeout } from "node:timers/promises";
 import { eq, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
 
-import { handleOnce } from "../../db/handled-messages.ts";
-import type { DatabaseSettings } from "../../db/mixin.ts";
-import { OutboxMixin, type OutboxSenderMethods, type OutboxVars } from "../../db/outbox.ts";
-import type { ActionResult, Messages } from "../actions.ts";
+import { handleOnce } from "#db/handled-messages.ts";
+import type { DatabaseSettings } from "#db/mixin.ts";
+import { OutboxMixin, type OutboxSenderMethods, type OutboxVars } from "#db/outbox.ts";
+import type { ActionResult, Messages } from "#services/actions.ts";
+
 import { correctCommentCounts } from "./comment-counts.ts";
 import { addAuthor, savePostChanged, updatePostList } from "./post-list.ts";
 import { posts, postsHandledMessages, postsOutbox } from "./schema.ts";

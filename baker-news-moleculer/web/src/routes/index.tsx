@@ -1,11 +1,11 @@
 import { createFileRoute, getRouteApi, Link } from "@tanstack/solid-router";
 import { For, Show } from "solid-js";
 
-import { createLiveUpdates } from "../components/live-updates.ts";
-import { PostItem } from "../components/post-item.tsx";
-import { loadOrKeep } from "../components/user-changes.ts";
-import { validatePageSearch } from "../page-search.ts";
-import { listPosts } from "../server/functions.ts";
+import { createLiveUpdates } from "#web/components/live-updates.ts";
+import { PostItem } from "#web/components/post-item.tsx";
+import { loadOrKeep } from "#web/components/user-changes.ts";
+import { validatePageSearch } from "#web/page-search.ts";
+import { listPosts } from "#web/server/functions.ts";
 
 const root = getRouteApi("__root__");
 

@@ -2,7 +2,8 @@ import { stripVTControlCharacters } from "node:util";
 
 import { connect, type NatsConnection } from "nats";
 
-import config, { natsUrl } from "../moleculer.config.ts";
+import config, { natsUrl } from "#moleculer.config.ts";
+
 import { FAILED_MESSAGES } from "./adapter.ts";
 
 export type FailedMessage = {

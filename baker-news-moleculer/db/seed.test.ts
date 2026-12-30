@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import CommentsService from "../services/comments/comments.service.ts";
-import { comments, commentVotes } from "../services/comments/schema.ts";
-import PostsService from "../services/posts/posts.service.ts";
-import { posts, postVotes } from "../services/posts/schema.ts";
-import { users } from "../services/users/schema.ts";
-import UsersService from "../services/users/users.service.ts";
-import { startBroker } from "../test/helpers/broker.ts";
-import { createTestDatabase } from "../test/helpers/database.ts";
+import CommentsService from "#services/comments/comments.service.ts";
+import { comments, commentVotes } from "#services/comments/schema.ts";
+import PostsService from "#services/posts/posts.service.ts";
+import { posts, postVotes } from "#services/posts/schema.ts";
+import { users } from "#services/users/schema.ts";
+import UsersService from "#services/users/users.service.ts";
+import { startBroker } from "#test/helpers/broker.ts";
+import { createTestDatabase } from "#test/helpers/database.ts";
+
 import { seed } from "./seed.ts";
 
 test("the seed can run twice, and adds posts by the same users", async () => {

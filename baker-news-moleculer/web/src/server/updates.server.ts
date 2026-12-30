@@ -1,4 +1,5 @@
-import type { PostScore } from "../../../services/actions.ts";
+import type { PostScore } from "#services/actions.ts";
+
 import { callService, onEvent } from "./broker.server.ts";
 
 /**

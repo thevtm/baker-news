@@ -8,8 +8,9 @@ import { fileURLToPath } from "node:url";
 import { ServiceBroker } from "moleculer";
 import { connect, type NatsConnection } from "nats";
 
-import config, { createChannels, natsUrl } from "../moleculer.config.ts";
-import { deleteStreams } from "../test/helpers/nats.ts";
+import config, { createChannels, natsUrl } from "#moleculer.config.ts";
+import { deleteStreams } from "#test/helpers/nats.ts";
+
 import { type FailedMessage, listFailedMessages } from "./failed.ts";
 
 // Runs the command as `mise run messages:failed` and `mise run messages:replay` do, with real NATS.

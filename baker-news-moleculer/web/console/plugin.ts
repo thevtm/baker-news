@@ -3,7 +3,7 @@ import { json } from "node:stream/consumers";
 
 import type { Plugin } from "vite";
 
-import type { getBroker } from "../src/server/broker.server.ts";
+import type { getBroker } from "#web/server/broker.server.ts";
 
 export type BrokerRequest = {
   method: "call" | "emit" | "broadcast";

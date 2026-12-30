@@ -4,6 +4,17 @@
   "options": { "typeAware": true },
   "categories": { "correctness": "error" },
   "rules": {
+    "eslint/no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "regex": "^\\.\\.(/|$)",
+            "message": "Use a name that starts with #. They are in `imports` in package.json."
+          }
+        ]
+      }
+    ],
     // node:test runs and reports the tests itself, so its calls don't need an `await`
     "typescript/no-floating-promises": [
       "error",

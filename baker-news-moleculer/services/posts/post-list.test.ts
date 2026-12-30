@@ -6,9 +6,10 @@ import { setTimeout } from "node:timers/promises";
 import { asc, eq, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
-import { addPost, startBroker } from "../../test/helpers/broker.ts";
-import { createTestDatabase } from "../../test/helpers/database.ts";
-import { call, type Messages } from "../actions.ts";
+import { call, type Messages } from "#services/actions.ts";
+import { addPost, startBroker } from "#test/helpers/broker.ts";
+import { createTestDatabase } from "#test/helpers/database.ts";
+
 import { addAuthor, updatePostList } from "./post-list.ts";
 import PostsWorkerService from "./posts--worker.service.ts";
 import PostsService from "./posts.service.ts";

@@ -1,7 +1,8 @@
 import type { ServiceSchema } from "moleculer";
 
-import type { DatabaseSettings } from "../../db/mixin.ts";
-import { type OutboxSenderMethods, OutboxSenderMixin } from "../../db/outbox.ts";
+import type { DatabaseSettings } from "#db/mixin.ts";
+import { type OutboxSenderMethods, OutboxSenderMixin } from "#db/outbox.ts";
+
 import { usersOutbox } from "./schema.ts";
 
 /** The background work of the `users` service, on the same tables. Sends the messages that `users` has saved. */

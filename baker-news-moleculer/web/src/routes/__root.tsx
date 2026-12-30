@@ -2,14 +2,14 @@ import { HydrationScript } from "@solidjs/web";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/solid-router";
 import { Loading } from "solid-js";
 
-import { Header } from "../components/header.tsx";
-import { followUserChanges, loadOrKeep } from "../components/user-changes.ts";
-import { getCurrentUser } from "../server/functions.ts";
+import { Header } from "#web/components/header.tsx";
+import { followUserChanges, loadOrKeep } from "#web/components/user-changes.ts";
+import { getCurrentUser } from "#web/server/functions.ts";
 
-import styles from "../styles.css?url";
+import styles from "#web/styles.css?url";
 
 // Lets you call the services from the browser's console in development. The build removes this line.
-if (import.meta.env.DEV && !import.meta.env.SSR) void import("../../console/client.ts");
+if (import.meta.env.DEV && !import.meta.env.SSR) void import("#console/client.ts");
 
 const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🥖</text></svg>`;
 

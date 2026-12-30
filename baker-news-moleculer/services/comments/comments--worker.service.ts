@@ -1,8 +1,9 @@
 import type { ServiceSchema } from "moleculer";
 
-import type { DatabaseSettings, DatabaseVars } from "../../db/mixin.ts";
-import { type OutboxSenderMethods, OutboxSenderMixin } from "../../db/outbox.ts";
-import type { Messages } from "../actions.ts";
+import type { DatabaseSettings, DatabaseVars } from "#db/mixin.ts";
+import { type OutboxSenderMethods, OutboxSenderMixin } from "#db/outbox.ts";
+import type { Messages } from "#services/actions.ts";
+
 import { saveAuthor, updateCommentList } from "./comment-list.ts";
 import { commentsOutbox } from "./schema.ts";
 

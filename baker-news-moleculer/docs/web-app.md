@@ -23,6 +23,9 @@ TanStack Start server (a Moleculer node)
 The web app has its own package, because Solid needs a build step and different TypeScript settings. From the rest of the
 project it imports only `services/actions.ts` and `moleculer.config.ts`.
 
+Node only lets names such as `#services/actions.ts` point to files of the same package, or to another package. That is why
+[web/package.json](../web/package.json) has the root package, `baker-news-moleculer`, as a dependency.
+
 TanStack Start's support for Solid 2 is still a release candidate, so those versions are pinned exactly.
 
 Anyone can read posts and comments, but only signed-in users can submit posts, comment and vote. There are no passwords, so anyone who knows a username can sign

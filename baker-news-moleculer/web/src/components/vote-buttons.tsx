@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/solid-router";
 import { createSignal } from "solid-js";
 
-import type { Vote } from "../../../services/actions.ts";
+import type { Vote } from "#services/actions.ts";
 
 function VoteButton(props: { icon: string; label: string; active: boolean; pending: boolean; onClick: () => void }) {
   return (

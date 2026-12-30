@@ -1,8 +1,9 @@
 import { Link, useRouter } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 
-import type { User } from "../../../services/actions.ts";
-import { signOut } from "../server/functions.ts";
+import type { User } from "#services/actions.ts";
+import { signOut } from "#web/server/functions.ts";
+
 import { announceUserChange } from "./user-changes.ts";
 
 export function Header(props: { user: User | null }) {

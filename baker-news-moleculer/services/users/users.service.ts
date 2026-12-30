@@ -1,9 +1,10 @@
 import { inArray, sql } from "drizzle-orm";
 import type { ServiceSchema } from "moleculer";
 
-import type { DatabaseSettings } from "../../db/mixin.ts";
-import { type OutboxVars, OutboxWriterMixin, saveMessages } from "../../db/outbox.ts";
-import { type ActionContext, type ActionResult, broadcast } from "../actions.ts";
+import type { DatabaseSettings } from "#db/mixin.ts";
+import { type OutboxVars, OutboxWriterMixin, saveMessages } from "#db/outbox.ts";
+import { type ActionContext, type ActionResult, broadcast } from "#services/actions.ts";
+
 import { users, usersOutbox } from "./schema.ts";
 
 const publicColumns = { id: users.id, username: users.username };

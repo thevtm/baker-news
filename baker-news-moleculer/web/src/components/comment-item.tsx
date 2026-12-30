@@ -1,8 +1,9 @@
 import { useNavigate } from "@tanstack/solid-router";
 import { createMemo, createSignal, flush, Show } from "solid-js";
 
-import type { Comment, CommentScore, Vote } from "../../../services/actions.ts";
-import { voteOnComment } from "../server/functions.ts";
+import type { Comment, CommentScore, Vote } from "#services/actions.ts";
+import { voteOnComment } from "#web/server/functions.ts";
+
 import { CommentForm, hasText } from "./comment-form.tsx";
 import { timeAgo } from "./time-ago.ts";
 import { userChanges } from "./user-changes.ts";

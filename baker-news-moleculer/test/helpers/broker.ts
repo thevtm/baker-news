@@ -4,13 +4,13 @@ import { setTimeout } from "node:timers/promises";
 import { eq, sql } from "drizzle-orm";
 import { type BrokerOptions, ServiceBroker, type ServiceSchema } from "moleculer";
 
-import type { Database } from "../../db/index.ts";
-import config, { createChannels, natsUrl } from "../../moleculer.config.ts";
-import { updateCommentList } from "../../services/comments/comment-list.ts";
-import { commentAuthors, commentList, comments, commentVotes } from "../../services/comments/schema.ts";
-import { updatePostList } from "../../services/posts/post-list.ts";
-import { authors, postList, posts, postVotes } from "../../services/posts/schema.ts";
-import { users } from "../../services/users/schema.ts";
+import type { Database } from "#db/index.ts";
+import config, { createChannels, natsUrl } from "#moleculer.config.ts";
+import { updateCommentList } from "#services/comments/comment-list.ts";
+import { commentAuthors, commentList, comments, commentVotes } from "#services/comments/schema.ts";
+import { updatePostList } from "#services/posts/post-list.ts";
+import { authors, postList, posts, postVotes } from "#services/posts/schema.ts";
+import { users } from "#services/users/schema.ts";
 
 /** Starts services in this process, without NATS. */
 export function startBroker(databaseUrl: string, ...services: ServiceSchema<any, any, any>[]) {

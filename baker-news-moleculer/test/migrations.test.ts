@@ -11,7 +11,7 @@ const withoutIds = (snapshot: object) => ({ ...snapshot, id: null, prevId: null 
 
 test("every change to a schema.ts file has a migration", async () => {
   const tables: Record<string, unknown> = {};
-  for await (const path of glob("services/*/schema.ts")) Object.assign(tables, await import(`../${path}`));
+  for await (const path of glob("services/*/schema.ts")) Object.assign(tables, await import(`#${path}`));
 
   // Drizzle saves what the tables look like after each migration
   const { entries } = await readJson("db/migrations/meta/_journal.json");

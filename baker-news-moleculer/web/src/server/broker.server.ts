@@ -1,7 +1,8 @@
 import { Errors, ServiceBroker } from "moleculer";
 
-import config from "../../../moleculer.config.ts";
-import { type Actions, type ActionResult, call, type EventContext, type Events } from "../../../services/actions.ts";
+import config from "#moleculer.config.ts";
+import { type Actions, type ActionResult, call, type EventContext, type Events } from "#services/actions.ts";
+
 import { getSession } from "./cookies.server.ts";
 
 /** The events that this server listens to. */

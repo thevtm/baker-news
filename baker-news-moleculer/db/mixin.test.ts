@@ -4,8 +4,9 @@ import { after, before, test } from "node:test";
 import { sql } from "drizzle-orm";
 import type { ServiceBroker, ServiceSchema } from "moleculer";
 
-import { startBroker } from "../test/helpers/broker.ts";
-import { createTestDatabase } from "../test/helpers/database.ts";
+import { startBroker } from "#test/helpers/broker.ts";
+import { createTestDatabase } from "#test/helpers/database.ts";
+
 import { DatabaseMixin, type DatabaseSettings, type DatabaseVars } from "./mixin.ts";
 
 const TestService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {

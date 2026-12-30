@@ -1,8 +1,9 @@
 import { createServerFn } from "@tanstack/solid-start";
 import { Errors } from "moleculer";
 
-import type { Actions, Comment, CommentPage, Post, User } from "../../../services/actions.ts";
-import { signedOutMessages } from "../signed-out-messages.ts";
+import type { Actions, Comment, CommentPage, Post, User } from "#services/actions.ts";
+import { signedOutMessages } from "#web/signed-out-messages.ts";
+
 import { callService } from "./broker.server.ts";
 import { endSession, getSession, startSession } from "./cookies.server.ts";
 
