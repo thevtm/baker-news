@@ -11,6 +11,7 @@ import { call } from "../services/actions.ts";
 import CommentsWorkerService from "../services/comments/comments--worker.service.ts";
 import CommentsService from "../services/comments/comments.service.ts";
 import { commentAuthors, commentList, comments, commentsOutbox, commentVotes } from "../services/comments/schema.ts";
+import PostsWorkerService from "../services/posts/posts--worker.service.ts";
 import PostsService from "../services/posts/posts.service.ts";
 import { authors, postList, posts, postsHandledMessages, postsOutbox, postVotes } from "../services/posts/schema.ts";
 import { users, usersOutbox } from "../services/users/schema.ts";
@@ -73,7 +74,7 @@ async function until(check: () => Promise<boolean>) {
 }
 
 test("the posts service learns the name of a new user", { timeout: 15_000 }, async () => {
-  await start(PostsService);
+  await start(PostsWorkerService);
   await start(UsersWorkerService);
   const alice = await signIn(await start(UsersService), "alice");
   await until(async () => (await knownAuthors()).length === 1);
@@ -82,10 +83,10 @@ test("the posts service learns the name of a new user", { timeout: 15_000 }, asy
 });
 
 test("the posts service catches up after being down", { timeout: 15_000 }, async () => {
-  const postsBroker = await start(PostsService);
+  const postsWorkerBroker = await start(PostsWorkerService);
   const usersBroker = await start(UsersService);
   const workerBroker = await start(UsersWorkerService);
-  await stop(postsBroker);
+  await stop(postsWorkerBroker);
 
   const alice = await signIn(usersBroker, "alice");
   const bob = await signIn(usersBroker, "bob");
@@ -95,7 +96,7 @@ test("the posts service catches up after being down", { timeout: 15_000 }, async
   await stop(workerBroker);
   assert.deepEqual(await knownAuthors(), []);
 
-  await start(PostsService);
+  await start(PostsWorkerService);
   await until(async () => (await knownAuthors()).length === 2);
   assert.deepEqual(await knownAuthors(), [alice, bob]);
 });
@@ -108,13 +109,13 @@ test("a message that can't be sent waits in the outbox", { timeout: 20_000 }, as
   await setTimeout(1_500); // longer than the time between two checks of the outbox
   assert.equal(await waitingMessages(), 1);
 
-  await start(PostsService);
+  await start(PostsWorkerService);
   await until(async () => (await knownAuthors()).length === 1);
   assert.deepEqual(await knownAuthors(), [alice]);
 });
 
 test("a worker in another process sends new messages at once", { timeout: 15_000 }, async () => {
-  await start(PostsService);
+  await start(PostsWorkerService);
   await start(UsersWorkerService);
   const usersBroker = await start(UsersService);
   // An event only reaches a node that this one already knows
@@ -129,7 +130,7 @@ test("a worker in another process sends new messages at once", { timeout: 15_000
 });
 
 test("people can sign in while the worker is down, and it sends the messages later", { timeout: 15_000 }, async () => {
-  await start(PostsService);
+  await start(PostsWorkerService);
   const alice = await signIn(await start(UsersService), "alice");
   await setTimeout(1_500); // longer than the time between two checks of the outbox
   assert.equal(await waitingMessages(), 1);
@@ -141,6 +142,7 @@ test("people can sign in while the worker is down, and it sends the messages lat
 
 test("people can comment while the worker is down, and it sends the messages later", { timeout: 15_000 }, async () => {
   await start(PostsService);
+  await start(PostsWorkerService);
   const broker = await start(CommentsService);
   const postId = await addPost(database.db);
   await broker.waitForServices("posts", 5_000);
@@ -190,10 +192,71 @@ test("the comments worker continues where the comments service stopped", { timeo
   assert.deepEqual(listed, [{ id: 3 }, { id: 4 }]);
 });
 
+test(
+  "people can post and vote while the worker is down, and it sends the messages later",
+  { timeout: 15_000 },
+  async () => {
+    const broker = await start(PostsService);
+    const as = { meta: { user: { id: 1 } } };
+    const { id } = await call(broker, "posts.create", { title: "Fresh bread", url: "https://example.com" }, as);
+    await call(broker, "posts.vote", { id, vote: "up" }, as);
+    await setTimeout(1_500); // longer than the time between two checks of the outbox
+    assert.equal(await database.db.$count(postsOutbox), 2);
+    assert.equal(await database.db.$count(postList), 0);
+
+    await start(PostsWorkerService);
+    await until(() => isPostListCurrent(database.db));
+    const [listed] = (await call(broker, "posts.list", {})).posts;
+    assert.deepEqual([listed?.id, listed?.score], [id, 1]);
+  },
+);
+
+test("the posts worker continues where the posts service stopped", { timeout: 15_000 }, async () => {
+  // Before the split, the posts service handled these messages itself
+  let received = 0;
+  const receive = () => {
+    received++;
+  };
+  const channels = { "users.created": receive, "posts.changed": receive, "comments.created": receive };
+  const sender = await startNode(namespace, database.url);
+  running.push(sender);
+  /** Sends a message about a user, one about a post and one about a comment, all with this ID. */
+  const send = async (id: number) => {
+    await sender.sendToChannel("users.created", { id, username: `user-${id}` });
+    const post = { id, title: "Fresh bread", url: "https://example.com", authorId: id, score: 0, scoreVersion: 0 };
+    const createdAt = new Date().toISOString();
+    await sender.sendToChannel("posts.changed", { ...post, commentCount: 0, version: 0, createdAt });
+    await sender.sendToChannel("comments.created", { id, postId: id });
+  };
+
+  const oldBroker = await start({ name: "posts", channels });
+  for (const id of [1, 2]) await send(id);
+  await until(async () => received === 6);
+  await stop(oldBroker);
+  await send(3);
+
+  await start(PostsWorkerService);
+  await send(4);
+  // NATS sends the messages of a channel in order, so repeats of the first two would be here by now
+  const { db } = database;
+  const handled = () =>
+    Promise.all([
+      db.select({ id: authors.id }).from(authors).orderBy(asc(authors.id)),
+      db.select({ id: postList.postId }).from(postList).orderBy(asc(postList.postId)),
+      db
+        .select({ id: postsHandledMessages.messageId })
+        .from(postsHandledMessages)
+        .orderBy(asc(postsHandledMessages.messageId)),
+    ]);
+  await until(async () => (await handled()).every((rows) => rows.at(-1)?.id === 4));
+  const expected = [{ id: 3 }, { id: 4 }];
+  assert.deepEqual(await handled(), [expected, expected, expected]);
+});
+
 test("a repeated message changes nothing", { timeout: 15_000 }, async () => {
   const failed: unknown[] = [];
   await start({ name: "failures", channels: { FAILED_MESSAGES: (payload: unknown) => void failed.push(payload) } });
-  const broker = await start(PostsService);
+  const broker = await start(PostsWorkerService);
 
   const alice = { id: 1, username: "alice" };
   const bob = { id: 2, username: "bob" };
@@ -204,7 +267,7 @@ test("a repeated message changes nothing", { timeout: 15_000 }, async () => {
 });
 
 test("a service that is added later learns the names that others already know", { timeout: 15_000 }, async () => {
-  await start(PostsService);
+  await start(PostsWorkerService);
   await start(UsersWorkerService);
   const alice = await signIn(await start(UsersService), "alice");
   await until(async () => (await knownAuthors()).length === 1);
@@ -216,6 +279,7 @@ test("a service that is added later learns the names that others already know", 
 
 test("the posts service counts comments and replies", { timeout: 15_000 }, async () => {
   await start(PostsService);
+  await start(PostsWorkerService);
   const broker = await start(CommentsService);
   await start(CommentsWorkerService);
   const postId = await addPost(database.db);
@@ -229,27 +293,29 @@ test("the posts service counts comments and replies", { timeout: 15_000 }, async
   assert.deepEqual(await commentCounts(), [2, 0]);
 });
 
-test("the posts service counts the replies that were sent while it was down", { timeout: 15_000 }, async () => {
-  const postsBroker = await start(PostsService);
+test("the posts service counts the replies that were sent while its worker was down", { timeout: 15_000 }, async () => {
+  await start(PostsService);
+  const workerBroker = await start(PostsWorkerService);
   const broker = await start(CommentsService);
   await start(CommentsWorkerService);
   const postId = await addPost(database.db);
   await broker.waitForServices("posts", 5_000);
   const { id } = await comment(broker, postId);
   await until(async () => (await database.db.$count(postsHandledMessages)) === 1);
-  await stop(postsBroker);
+  await stop(workerBroker);
 
   await comment(broker, postId, id);
   await until(async () => (await database.db.$count(commentsOutbox)) === 0);
   assert.deepEqual(await commentCounts(), [1]);
 
-  await start(PostsService);
+  await start(PostsWorkerService);
   await until(async () => (await database.db.$count(postsHandledMessages)) === 2);
   assert.deepEqual(await commentCounts(), [2]);
 });
 
 test("the post list shows new posts, votes, comments and names", { timeout: 15_000 }, async () => {
   const postsBroker = await start(PostsService);
+  await start(PostsWorkerService);
   const usersBroker = await start(UsersService);
   await start(UsersWorkerService);
   const commentsBroker = await start(CommentsService);
@@ -272,6 +338,7 @@ test("the post list shows new posts, votes, comments and names", { timeout: 15_0
 
 test("the comment list shows new comments, replies, votes and names", { timeout: 15_000 }, async () => {
   const postsBroker = await start(PostsService);
+  await start(PostsWorkerService); // or NATS refuses the messages for the count, and the later ones wait behind them
   const usersBroker = await start(UsersService);
   await start(UsersWorkerService);
   const broker = await start(CommentsService);
@@ -299,13 +366,19 @@ test("the comment list shows new comments, replies, votes and names", { timeout:
   assert.equal(others.length, 0);
 });
 
-test("the post list stays up to date when the service restarts under load", { timeout: 25_000 }, async () => {
-  const broker = await start(PostsService);
-  const voter = await startNode(namespace, database.url, { ...PostsService, channels: {} });
-  running.push(voter);
+test("the post list stays up to date when the worker restarts under load", { timeout: 25_000 }, async () => {
+  const worker = await start(PostsWorkerService);
+  // Keeps sending while the first worker stops, and leaves the handling to that one
+  await start({ ...PostsWorkerService, channels: {} });
+  const voter = await start(PostsService);
+  // Both have to be known, or the event that wakes the workers doesn't reach the second one
+  await until(async () => {
+    const nodes: { services: { name: string }[] }[] = await voter.call("$node.list", { withServices: true });
+    return nodes.filter(({ services }) => services.some(({ name }) => name === "posts--worker")).length === 2;
+  });
   const id = await addPost(database.db);
 
-  // Votes keep arriving in the channel while the first service stops
+  // Votes keep arriving in the channel while the first worker stops
   let isVoting = true;
   const voting = (async () => {
     for (let userId = 1; isVoting; userId++) {
@@ -313,11 +386,11 @@ test("the post list stays up to date when the service restarts under load", { ti
     }
   })();
   await setTimeout(300);
-  await stop(broker);
+  await stop(worker);
   isVoting = false;
   await voting;
 
-  await start(PostsService);
+  await start(PostsWorkerService);
   const startTime = Date.now();
   while (!(await isPostListCurrent(database.db))) {
     assert.ok(Date.now() - startTime < 10_000, "NATS waits 30 seconds for an answer to a message that was ignored");
@@ -326,7 +399,7 @@ test("the post list stays up to date when the service restarts under load", { ti
 });
 
 test("messages sent during a database outage are handled afterwards", { timeout: 30_000 }, async () => {
-  const broker = await start(PostsService);
+  const broker = await start(PostsWorkerService);
   const postId = await addPost(database.db);
   await database.setOutage(true);
   try {
@@ -342,7 +415,7 @@ test("messages sent during a database outage are handled afterwards", { timeout:
 });
 
 test("a repeated message about a comment is counted once", { timeout: 15_000 }, async () => {
-  const broker = await start(PostsService);
+  const broker = await start(PostsWorkerService);
   const postId = await addPost(database.db);
   for (const id of [1, 1, 2, 1]) await broker.sendToChannel("comments.created", { id, postId });
 

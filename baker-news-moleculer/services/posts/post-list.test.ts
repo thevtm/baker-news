@@ -10,6 +10,7 @@ import { addPost, startBroker } from "../../test/helpers/broker.ts";
 import { createTestDatabase } from "../../test/helpers/database.ts";
 import { call, type Messages } from "../actions.ts";
 import { addAuthor, updatePostList } from "./post-list.ts";
+import PostsWorkerService from "./posts--worker.service.ts";
 import PostsService from "./posts.service.ts";
 import { authors, postList, posts, postsHandledMessages, postsOutbox, postVotes } from "./schema.ts";
 
@@ -21,7 +22,7 @@ let broker: ServiceBroker;
 
 before(async () => {
   database = await createTestDatabase();
-  broker = await startBroker(database.url, PostsService);
+  broker = await startBroker(database.url, PostsService, PostsWorkerService);
 });
 
 after(async () => {
@@ -58,10 +59,11 @@ async function sentMessages() {
   return messages.map(({ payload }) => payload as PostChange);
 }
 
-/** Calls the handler of the posts service, as when a message about a comment arrives. */
+/** Calls the handler of the posts worker, as when a message about a comment arrives. */
 async function receiveComment(id: number, postId: number) {
-  const handler = PostsService.channels!["comments.created"] as (payload: object) => Promise<void>;
-  await handler.call(broker.getLocalService("posts"), { id, postId });
+  type Channel = { handler: (payload: object) => Promise<void> };
+  const { handler } = PostsWorkerService.channels!["comments.created"] as Channel;
+  await handler.call(broker.getLocalService("posts--worker"), { id, postId });
 }
 
 test("every change of a post saves a message with the whole post", async () => {

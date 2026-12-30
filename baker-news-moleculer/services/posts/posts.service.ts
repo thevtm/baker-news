@@ -3,13 +3,11 @@ import { setTimeout } from "node:timers/promises";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
 
-import { handleOnce } from "../../db/handled-messages.ts";
 import type { DatabaseSettings } from "../../db/mixin.ts";
-import { OutboxMixin, type OutboxVars } from "../../db/outbox.ts";
-import { type ActionContext, type ActionResult, broadcast, type Messages, type Meta, type Post } from "../actions.ts";
-import { correctCommentCounts } from "./comment-counts.ts";
-import { addAuthor, rebuildPostList, savePostChanged, updatePostList } from "./post-list.ts";
-import { authors, postList, posts, postsHandledMessages, postsOutbox, postVotes } from "./schema.ts";
+import { type OutboxVars, OutboxWriterMixin } from "../../db/outbox.ts";
+import { type ActionContext, type ActionResult, broadcast, type Meta, type Post } from "../actions.ts";
+import { rebuildPostList, savePostChanged } from "./post-list.ts";
+import { authors, postList, posts, postVotes } from "./schema.ts";
 
 const PAGE_SIZE = 30;
 const MAX_INTEGER = 2 ** 31 - 1; // of a PostgreSQL integer
@@ -69,45 +67,12 @@ function toPost({ authorId, username, vote, createdAt, ...rest }: PostRow): Post
   };
 }
 
-type PostsSettings = DatabaseSettings & { countCheckInterval: number };
-type PostsVars = OutboxVars & {
-  countChecksStop: AbortController;
-  /** The loop of regular checks, and the checks that were started by hand and still run. */
-  countChecks: Set<Promise<unknown>>;
-};
-
-/** Posts and the votes on them. */
-const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
+/**
+ * Posts and the votes on them. Answers requests, and leaves the work in the background to the `posts--worker` service.
+ */
+const PostsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
   name: "posts",
-  mixins: [OutboxMixin(postsOutbox)],
-
-  settings: {
-    countCheckInterval: 5 * 60_000, // between two checks of the comment counts, in milliseconds
-  },
-
-  channels: {
-    /** Copies the name of a new user. The same message can arrive twice, and the second one changes nothing */
-    async "users.created"(user: Messages["users.created"]) {
-      await addAuthor(this.db, user);
-    },
-
-    /** Shows a new or changed post in the post list. This service sends these messages itself */
-    async "posts.changed"(post: Messages["posts.changed"]) {
-      await updatePostList(this.db, [post]);
-    },
-
-    /** Counts a new comment, once. The same message can arrive twice */
-    async "comments.created"({ id, postId }: Messages["comments.created"]) {
-      await handleOnce(this.outbox, postsHandledMessages, "comments.created", id, async (tx) => {
-        const [post] = await tx
-          .update(posts)
-          .set({ commentCount: sql`${posts.commentCount} + 1`, version: sql`${posts.version} + 1` })
-          .where(eq(posts.id, postId))
-          .returning();
-        if (post) await savePostChanged(tx, post);
-      });
-    },
-  },
+  mixins: [OutboxWriterMixin((broker) => broadcast(broker, "posts.messagesSaved", {}))],
 
   actions: {
     /**
@@ -220,18 +185,6 @@ const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
       return { posts: await rebuildPostList(this.db) };
     },
 
-    /**
-     * Compares the comment counts of the next 500 posts with the comments service, and corrects the wrong ones. The
-     * service also does this by itself every 5 minutes. Fails if a check is already running
-     */
-    async correctCommentCounts(): ActionResult<"posts.correctCommentCounts"> {
-      const check = correctCommentCounts(this.db, this.outbox, this.broker, this.countChecksStop.signal);
-      this.countChecks.add(check);
-      const result = await check.finally(() => this.countChecks.delete(check));
-      if (!result) throw new Errors.MoleculerClientError("A check is already running", 409, "CHECK_RUNNING");
-      return result;
-    },
-
     /** Votes "up" or "down", or removes the vote with "none" */
     vote: {
       params: {
@@ -280,32 +233,6 @@ const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
         return result;
       },
     },
-  },
-
-  started() {
-    this.countChecksStop = new AbortController();
-    const { signal } = this.countChecksStop;
-
-    const checkCounts = async () => {
-      while (true) {
-        await setTimeout(this.settings.countCheckInterval, undefined, { signal }).catch(() => {}); // stopping ends the wait
-        if (signal.aborted) return;
-        try {
-          await correctCommentCounts(this.db, this.outbox, this.broker, signal);
-        } catch (error) {
-          // For example, the comments service is down
-          this.logger.warn("Could not check the comment counts. The next check tries again:", (error as Error).message);
-        }
-      }
-    };
-    this.countChecks = new Set([checkCounts()]);
-  },
-
-  async stopped() {
-    // Not set if the service failed to start
-    this.countChecksStop?.abort();
-    // A check needs a second connection while it holds one. If the pool closed first, both could wait forever.
-    await Promise.allSettled(this.countChecks ?? []);
   },
 };
 

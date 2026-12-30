@@ -63,7 +63,7 @@ type SenderMethods = OutboxSenderMethods & { sendNextMessage(): Promise<boolean>
 
 /**
  * Gives a service a database connection pool as `this.db`, and `this.outbox` to save data together with messages. Sends
- * the messages too, as `OutboxSenderMixin` does.
+ * the messages too, as `OutboxSenderMixin` does. For a service without a worker, or a worker that saves messages itself.
  */
 export function OutboxMixin(outbox: OutboxTable) {
   const mixin: Partial<ServiceSchema<object, SenderMethods, OutboxVars & SenderVars>> = {

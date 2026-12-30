@@ -14,6 +14,7 @@ import { call, type Comment, type Post, type Vote } from "../services/actions.ts
 import CommentsWorkerService from "../services/comments/comments--worker.service.ts";
 import CommentsService from "../services/comments/comments.service.ts";
 import { commentAuthors, comments as commentsTable, commentsOutbox } from "../services/comments/schema.ts";
+import PostsWorkerService from "../services/posts/posts--worker.service.ts";
 import PostsService from "../services/posts/posts.service.ts";
 import { authors, posts as postsTable, postsHandledMessages } from "../services/posts/schema.ts";
 import { usersOutbox } from "../services/users/schema.ts";
@@ -34,6 +35,7 @@ const services = {
   users: UsersService,
   "users--worker": UsersWorkerService,
   posts: PostsService,
+  "posts--worker": PostsWorkerService,
   comments: CommentsService,
   "comments--worker": CommentsWorkerService,
 };
@@ -272,11 +274,11 @@ const actions: Action[] = [
   {
     name: "correct the comment counts",
     weight: 1,
-    needs: ["posts", "comments"],
+    needs: ["posts--worker", "comments"],
     // Corrections would hide lost messages, so the first half has none
     isPossible: () => steps.length > STEPS / 2,
     async run() {
-      const { corrected } = await call(caller, "posts.correctCommentCounts", {});
+      const { corrected } = await call(caller, "posts--worker.correctCommentCounts", {});
       return `check the comment counts, which corrects ${corrected}`;
     },
   },

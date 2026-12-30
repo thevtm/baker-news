@@ -5,13 +5,15 @@ import { setTimeout } from "node:timers/promises";
 import { eq } from "drizzle-orm";
 import { ServiceBroker, type ServiceSchema } from "moleculer";
 
-import { call } from "../services/actions.ts";
+import { call, type Messages } from "../services/actions.ts";
+import PostsWorkerService from "../services/posts/posts--worker.service.ts";
 import PostsService from "../services/posts/posts.service.ts";
 import { postsOutbox } from "../services/posts/schema.ts";
 import { usersOutbox } from "../services/users/schema.ts";
 import UsersWorkerService from "../services/users/users--worker.service.ts";
 import UsersService from "../services/users/users.service.ts";
 import { createTestDatabase } from "../test/helpers/database.ts";
+import { type Outbox, saveMessages } from "./outbox.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 
@@ -77,10 +79,14 @@ async function assertSentAtOnce(outbox: typeof usersOutbox, save: (i: number) =>
 }
 
 test("a service sends a new message without waiting for the next look at the outbox", { timeout: 10_000 }, async () => {
-  const broker = await startWithoutNats(PostsService);
+  // Has both sides of the outbox, because it also saves messages itself
+  const broker = await startWithoutNats(PostsWorkerService);
+  const { outbox } = broker.getLocalService("posts--worker") as unknown as { outbox: Outbox };
   try {
-    const post = { title: "Fresh bread", url: "https://example.com" };
-    await assertSentAtOnce(postsOutbox, () => call(broker, "posts.create", post, { meta: { user: { id: 1 } } }));
+    const payload = { id: 1, version: 0 } as Messages["posts.changed"];
+    await assertSentAtOnce(postsOutbox, () =>
+      outbox.transaction((tx) => saveMessages(tx, postsOutbox, "posts.changed", [payload])),
+    );
   } finally {
     await broker.stop();
   }
@@ -90,6 +96,16 @@ test("a worker sends a new message without waiting for the next look at the outb
   const broker = await startWithoutNats(UsersService, UsersWorkerService);
   try {
     await assertSentAtOnce(usersOutbox, (i) => call(broker, "users.signIn", { username: `alice-${i}` }));
+  } finally {
+    await broker.stop();
+  }
+});
+
+test("the posts worker sends the messages of the posts service without waiting", { timeout: 10_000 }, async () => {
+  const broker = await startWithoutNats(PostsService, PostsWorkerService);
+  try {
+    const post = { title: "Fresh bread", url: "https://example.com" };
+    await assertSentAtOnce(postsOutbox, () => call(broker, "posts.create", post, { meta: { user: { id: 1 } } }));
   } finally {
     await broker.stop();
   }
