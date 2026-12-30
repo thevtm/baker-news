@@ -112,7 +112,7 @@ async function checkNextPosts(db: Database, outbox: Outbox, broker: ServiceBroke
 export async function correctCommentCounts(db: Database, outbox: Outbox, broker: ServiceBroker, signal?: AbortSignal) {
   // The lock belongs to one connection, and PostgreSQL releases it if that connection is lost
   const client = await db.$client.connect();
-  // Without a listener, losing the connection would crash the process. The corrections are safe without the lock too.
+  // The check goes on if the connection is lost, because the corrections are safe without the lock too
   client.on("error", (error) => broker.logger.warn("Lost the lock of the comment count check:", error.message));
   try {
     const { rows } = await client.query<{ locked: boolean }>("select pg_try_advisory_lock($1) as locked", [LOCK_ID]);
