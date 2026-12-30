@@ -9,7 +9,7 @@ import type { ServiceBroker, ServiceSchema } from "moleculer";
 
 import { call } from "../services/actions.ts";
 import CommentsService from "../services/comments/comments.service.ts";
-import { commentAuthors, comments, commentsOutbox } from "../services/comments/schema.ts";
+import { commentAuthors, commentList, comments, commentsOutbox, commentVotes } from "../services/comments/schema.ts";
 import PostsService from "../services/posts/posts.service.ts";
 import { authors, postList, posts, postsHandledMessages, postsOutbox, postVotes } from "../services/posts/schema.ts";
 import { users, usersOutbox } from "../services/users/schema.ts";
@@ -33,7 +33,8 @@ beforeEach(async () => {
   namespace = `test-${randomUUID()}`;
   running = [];
   const { db } = database;
-  for (const table of [users, usersOutbox, commentAuthors, comments, commentsOutbox]) await db.delete(table);
+  for (const table of [users, usersOutbox]) await db.delete(table);
+  for (const table of [commentVotes, comments, commentList, commentsOutbox, commentAuthors]) await db.delete(table);
   for (const table of [postVotes, posts, postList, postsOutbox, postsHandledMessages, authors]) await db.delete(table);
 });
 
@@ -178,6 +179,33 @@ test("the post list shows new posts, votes, comments and names", { timeout: 15_0
   const [post, ...others] = await listed();
   assert.deepEqual([post?.id, post?.title, post?.score, post?.vote], [id, "Fresh bread", 1, "up"]);
   assert.deepEqual(post?.author, author);
+  assert.equal(others.length, 0);
+});
+
+test("the comment list shows new comments, replies, votes and names", { timeout: 15_000 }, async () => {
+  const postsBroker = await start(PostsService);
+  const usersBroker = await start(UsersService);
+  const broker = await start(CommentsService);
+  const postId = await addPost(database.db);
+  await broker.waitForServices("posts", 5_000);
+
+  const { id: replyTo } = await comment(broker, postId);
+  await stop(postsBroker); // comments don't need it any more
+  const author = await signIn(usersBroker, "alice");
+  const as = { meta: { user: { id: author.id } } };
+  const reply = { postId, parentId: replyTo, content: "Agreed" };
+  const { id } = await call(broker, "comments.create", reply, as);
+  await call(broker, "comments.vote", { id, vote: "up" }, as);
+
+  const listed = async () => (await call(broker, "comments.list", { postId }, as)).comments;
+  await until(async () => {
+    const last = (await listed()).at(-1);
+    return last?.score === 1 && last.author.username !== null;
+  });
+  const [first, second, ...others] = await listed();
+  assert.deepEqual([first?.id, first?.depth, first?.score], [replyTo, 0, 0]);
+  assert.deepEqual([second?.id, second?.depth, second?.content, second?.vote], [id, 1, "Agreed", "up"]);
+  assert.deepEqual(second?.author, author);
   assert.equal(others.length, 0);
 });
 

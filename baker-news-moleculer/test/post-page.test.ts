@@ -4,9 +4,17 @@ import { after, afterEach, before, beforeEach, test } from "node:test";
 import { type Browser, chromium, type Page } from "@playwright/test";
 
 import { call } from "../services/actions.ts";
-import { comments, commentVotes } from "../services/comments/schema.ts";
+import { commentList, comments, commentVotes } from "../services/comments/schema.ts";
 import { postList, posts } from "../services/posts/schema.ts";
-import { addComment, addPost, addUser, deletePosts } from "./helpers/broker.ts";
+import {
+  addComment,
+  addComments,
+  addPost,
+  addUser,
+  deleteComments,
+  deletePosts,
+  waitForCommentList,
+} from "./helpers/broker.ts";
 import { signIn, startWebApp, type WebApp } from "./helpers/web.ts";
 
 // Uses the built web app in a real browser
@@ -30,8 +38,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-  await app.db.delete(commentVotes);
-  await app.db.delete(comments);
+  await deleteComments(app.db);
   await deletePosts(app.db);
   postId = await addPost(app.db, { authorId, title: "Fresh bread" });
   page = await (await browser.newContext()).newPage();
@@ -94,6 +101,7 @@ test("write a comment and a reply, without moving the others", async () => {
   assert.equal(await page.evaluate(() => document.activeElement?.textContent.trim()), "reply");
 
   // After a reload, they are in their normal places
+  await waitForCommentList(app.db);
   await page.reload({ waitUntil: "networkidle" });
   assert.deepEqual(await contents(), ["Old comment", "Two\nlines <b>of text</b>", "My reply"]);
   await assertDepth("My reply", 1);
@@ -260,7 +268,8 @@ test("signing in as someone else in another tab changes the user and the votes, 
   await comment("First").getByRole("button", { name: "Vote up" }).click();
   await comment("First").getByText("1 points").waitFor();
   // Now the score is as it was when the page loaded, so only the user tells that the vote is out of date
-  await app.db.update(comments).set({ score: 0 });
+  await waitForCommentList(app.db);
+  for (const table of [comments, commentList]) await app.db.update(table).set({ score: 0 });
   await newComment().fill("Tasty");
 
   const otherTab = await openTab("/");
@@ -273,9 +282,10 @@ test("signing in as someone else in another tab changes the user and the votes, 
 });
 
 test("a reply to your new comment stays when the user changes, also if the comment belongs on the next page", async () => {
-  await app.db
-    .insert(comments)
-    .values(Array.from({ length: 100 }, (_, i) => ({ postId, authorId, content: `Comment ${i}.`, score: 1 })));
+  await addComments(
+    app.db,
+    Array.from({ length: 100 }, (_, i) => ({ postId, authorId, content: `Comment ${i}.`, score: 1 })),
+  );
   await signIn(page, app, "alice");
   await open();
   await newComment().fill("Tasty");
@@ -289,9 +299,10 @@ test("a reply to your new comment stays when the user changes, also if the comme
 });
 
 test("a reply stays when its comment moves to the next page", async () => {
-  await app.db
-    .insert(comments)
-    .values(Array.from({ length: 100 }, (_, i) => ({ postId, authorId, content: `Comment ${i}.`, score: -i })));
+  await addComments(
+    app.db,
+    Array.from({ length: 100 }, (_, i) => ({ postId, authorId, content: `Comment ${i}.`, score: -i })),
+  );
   await signIn(page, app, "alice");
   await open();
   await comment("Comment 99.").getByRole("button", { name: "reply" }).click();
@@ -422,6 +433,7 @@ test("vote on a comment, and remove the vote", async () => {
   await voteUp.click();
   await comment("Tasty").getByText("5 points").waitFor();
 
+  await waitForCommentList(app.db);
   await page.reload({ waitUntil: "networkidle" });
   assert.equal(await voteUp.getAttribute("aria-pressed"), "true");
   await voteUp.click();
@@ -522,9 +534,10 @@ test("signed-out people can read, but have to sign in to comment, reply or vote"
 });
 
 test("shows more comments on the next page, without the comment form", async () => {
-  await app.db
-    .insert(comments)
-    .values(Array.from({ length: 101 }, (_, i) => ({ postId, authorId, content: `Comment ${i}.`, score: -i })));
+  await addComments(
+    app.db,
+    Array.from({ length: 101 }, (_, i) => ({ postId, authorId, content: `Comment ${i}.`, score: -i })),
+  );
   await signIn(page, app, "alice");
   await open();
   assert.equal(await page.getByRole("listitem").count(), 100);

@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 
-import { asc, sql } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { Errors, type ServiceBroker } from "moleculer";
 
-import { startBroker } from "../../test/helpers/broker.ts";
+import { addComment as addCommentTo, addComments, startBroker } from "../../test/helpers/broker.ts";
 import { createTestDatabase } from "../../test/helpers/database.ts";
-import { type ActionContext, call, type Vote } from "../actions.ts";
+import { type ActionContext, call, type Messages, type Vote } from "../actions.ts";
+import { updateCommentList } from "./comment-list.ts";
 import CommentsService from "./comments.service.ts";
-import { commentAuthors, comments, commentsOutbox, commentVotes } from "./schema.ts";
+import { commentAuthors, commentList, comments, commentsOutbox, commentVotes } from "./schema.ts";
 
 const POST_ID = 1;
 const OTHER_POST_ID = 2;
@@ -41,24 +42,26 @@ after(async () => {
 });
 
 beforeEach(async () => {
-  for (const table of [commentVotes, comments, commentsOutbox]) await database.db.delete(table);
+  for (const table of [commentVotes, comments, commentList, commentsOutbox]) await database.db.delete(table);
 });
 
 const as = (userId: number) => ({ meta: { user: { id: userId } } });
-const list = (userId?: number, page?: number, postId = POST_ID) =>
-  call(broker, "comments.list", { postId, page }, userId ? as(userId) : {});
+/** Lists comments after every message has arrived. There is no NATS here, so this passes the messages on. */
+async function list(userId?: number, page?: number, postId = POST_ID) {
+  const changes = eq(commentsOutbox.channel, "comments.changed");
+  const messages = await database.db.select().from(commentsOutbox).where(changes).orderBy(asc(commentsOutbox.id));
+  for (const { payload } of messages) {
+    await updateCommentList(database.db, [payload as Messages["comments.changed"]]);
+  }
+  return call(broker, "comments.list", { postId, page }, userId ? as(userId) : {});
+}
 const create = (content: string, parentId?: number, userId = 1, postId = POST_ID) =>
   call(broker, "comments.create", { postId, parentId, content }, as(userId));
 const vote = (id: number, type: Vote, userId = 1) => call(broker, "comments.vote", { id, vote: type }, as(userId));
 
 /** Adds a comment without the service, to set any column, and returns its ID. */
-async function addComment(values: Partial<typeof comments.$inferInsert> = {}) {
-  const [comment] = await database.db
-    .insert(comments)
-    .values({ postId: POST_ID, authorId: 1, content: "Tasty", ...values })
-    .returning();
-  return comment!.id;
-}
+const addComment = (values: Partial<typeof comments.$inferInsert> = {}) =>
+  addCommentTo(database.db, { postId: POST_ID, authorId: 1, ...values });
 
 test("creates a comment by the signed-in user", async () => {
   const before = Date.now();
@@ -128,14 +131,31 @@ test("splits the list into pages of 100, also in the middle of a thread", async 
     ids.map((id, i) => [id, i]),
   );
 
-  await database.db.delete(comments).where(sql`id = ${ids.at(-1)}`);
+  await database.db.delete(commentList).where(eq(commentList.commentId, ids.at(-1)!));
   assert.equal((await list()).hasMore, false);
+});
+
+test("the index has the order of the comments, and all that is needed to sort them into threads", async () => {
+  await addComment();
+  await database.db.execute(sql`vacuum ${commentList}`); // or PostgreSQL would look for deleted rows in the table
+  const plan = await database.db.transaction(async (tx) => {
+    // The test table is so small that PostgreSQL would read all of it otherwise
+    await tx.execute(sql`set local enable_seqscan = off`);
+    const query = tx
+      .select({ id: commentList.commentId, parentId: commentList.parentId })
+      .from(commentList)
+      .where(eq(commentList.postId, POST_ID))
+      .orderBy(desc(commentList.score), desc(commentList.createdAt), desc(commentList.commentId));
+    return JSON.stringify((await tx.execute(sql`explain ${query}`)).rows);
+  });
+  assert.match(plan, /Index Only Scan using comment_list_threads_idx/);
+  assert.doesNotMatch(plan, /Sort/);
 });
 
 test("a page of the longest comments fits in a message", async () => {
   // Each character takes 3 bytes. NATS refuses messages of more than 1 MB
   const content = "\u20ac".repeat(2000);
-  await database.db.insert(comments).values(Array(100).fill({ postId: POST_ID, authorId: 1, content }));
+  await addComments(database.db, Array(100).fill({ postId: POST_ID, authorId: 1, content }));
   const page = await list();
   assert.equal(page.comments.length, 100);
   assert.ok(Buffer.byteLength(JSON.stringify(page)) < 700_000);
@@ -182,7 +202,7 @@ test("saves a message for each new comment and reply", async () => {
 
   const messages = await database.db.select().from(commentsOutbox).orderBy(asc(commentsOutbox.id));
   assert.deepEqual(
-    messages.map(({ channel, payload }) => [channel, payload]),
+    messages.filter(({ channel }) => channel === "comments.created").map(({ channel, payload }) => [channel, payload]),
     [
       ["comments.created", { id, postId: POST_ID }],
       ["comments.created", { id: reply.id, postId: POST_ID }],

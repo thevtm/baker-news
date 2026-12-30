@@ -58,6 +58,7 @@ export interface Actions {
   /** Leaves out posts without comments. */
   "comments.getCounts": { params: { postIds: number[] }; result: { postId: number; count: number }[] };
   "comments.listIds": { params: { postId: number; afterId: number }; result: number[] };
+  "comments.rebuildList": { params: object; result: { comments: number } };
   "comments.vote": { params: { id: number; vote: Vote }; result: CommentScore & { vote: Vote } };
   "posts.list": { params: { page?: number }; result: PostPage };
   "posts.get": { params: { id: number }; result: Post };
@@ -83,6 +84,13 @@ export interface Messages {
   "users.created": User;
   /** Someone commented on a post or replied to a comment. */
   "comments.created": { id: number; postId: number };
+  /** Someone wrote a comment or a reply, or its score changed. Has the whole comment, as it is after the change. */
+  "comments.changed": Omit<Comment, "author" | "vote" | "depth"> & {
+    postId: number;
+    authorId: number;
+    /** As in `posts.changed`. */
+    version: number;
+  };
   /** Someone submitted a post, or its score or comment count changed. Has the whole post, as it is after the change. */
   "posts.changed": Omit<Post, "author" | "vote"> & {
     authorId: number;
