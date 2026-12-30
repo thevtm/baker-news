@@ -1,10 +1,11 @@
 import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
 
-import type { DatabaseSettings, DatabaseVars } from "../../db/mixin.ts";
-import { OutboxMixin, saveMessages } from "../../db/outbox.ts";
+import type { DatabaseSettings } from "../../db/mixin.ts";
+import { OutboxMixin, type OutboxVars, saveMessages } from "../../db/outbox.ts";
 import { type ActionContext, type ActionResult, call, type Messages } from "../actions.ts";
-import { commentAuthors, comments, commentsOutbox, commentVotes } from "./schema.ts";
+import { rebuildCommentList, saveAuthor, saveCommentChanged, updateCommentList } from "./comment-list.ts";
+import { commentList, comments, commentsOutbox, commentVotes } from "./schema.ts";
 
 // With the longest comments, a page is about 600 KB. NATS refuses messages of more than 1 MB.
 const PAGE_SIZE = 100;
@@ -18,7 +19,10 @@ const idParam = { type: "number", integer: true, min: 1, max: MAX_INTEGER };
 
 type ThreadItem = { id: number; parentId: number | null };
 
-/** Puts each comment right before its replies, and adds its depth. Comments with the same parent keep their order. */
+/**
+ * Puts each comment right before its replies, and adds its depth. Comments with the same parent keep their order. Leaves
+ * out replies whose parent is missing: the message about the parent failed, or has not arrived yet
+ */
 function toThreads(items: ThreadItem[]) {
   const replies = Map.groupBy(items, (item) => item.parentId);
   const threads: { id: number; depth: number }[] = [];
@@ -37,27 +41,27 @@ function toThreads(items: ThreadItem[]) {
 }
 
 /** Comments on posts, replies to them, and the votes on both. */
-const CommentsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
+const CommentsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
   name: "comments",
   mixins: [OutboxMixin(commentsOutbox)],
 
   channels: {
-    /**
-     * Copies the name of a new user. The same message can arrive twice, and the second one changes nothing. If the
-     * database was emptied but NATS was not, an old message can have the ID of a new user. The newest message wins
-     */
-    async "users.created"({ id, username }: Messages["users.created"]) {
-      await this.db
-        .insert(commentAuthors)
-        .values({ id, username })
-        .onConflictDoUpdate({ target: commentAuthors.id, set: { username } });
+    /** Copies the name of a new user. The same message can arrive twice, and the second one changes nothing */
+    async "users.created"(user: Messages["users.created"]) {
+      await saveAuthor(this.db, user);
+    },
+
+    /** Shows a new or changed comment in the comment list. This service sends these messages itself */
+    async "comments.changed"(comment: Messages["comments.changed"]) {
+      await updateCommentList(this.db, [comment]);
     },
   },
 
   actions: {
     /**
      * Lists one page of a post's comments, each followed by its replies. Comments with the same parent are sorted like
-     * posts: highest score first, then newest first. The list is empty if the post doesn't exist
+     * posts: highest score first, then newest first. The list is empty if the post doesn't exist. Reads the comment
+     * list, which can be a few seconds behind
      */
     list: {
       params: {
@@ -70,28 +74,33 @@ const CommentsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
 
         // The place of a comment depends on all the others, so sort them all, but read the contents of one page only
         const items = await this.db
-          .select({ id: comments.id, parentId: comments.parentId })
-          .from(comments)
-          .where(eq(comments.postId, postId))
-          .orderBy(desc(comments.score), desc(comments.createdAt), desc(comments.id));
+          .select({ id: commentList.commentId, parentId: commentList.parentId })
+          .from(commentList)
+          .where(eq(commentList.postId, postId))
+          .orderBy(desc(commentList.score), desc(commentList.createdAt), desc(commentList.commentId));
+        const threads = toThreads(items);
         const start = (page - 1) * PAGE_SIZE;
-        const listed = toThreads(items).slice(start, start + PAGE_SIZE);
+        const listed = threads.slice(start, start + PAGE_SIZE);
 
         const ids = listed.map(({ id }) => id);
         const rows = await this.db
-          .select({ comment: comments, username: commentAuthors.username, vote: commentVotes.type })
-          .from(comments)
-          .leftJoin(commentAuthors, eq(commentAuthors.id, comments.authorId))
+          .select({ comment: commentList, vote: commentVotes.type })
+          .from(commentList)
           .leftJoin(
             commentVotes,
-            and(eq(commentVotes.commentId, comments.id), user ? eq(commentVotes.userId, user.id) : sql`false`),
+            and(
+              eq(commentVotes.commentId, commentList.commentId),
+              user ? eq(commentVotes.userId, user.id) : sql`false`,
+            ),
           )
-          .where(inArray(comments.id, ids));
-        const rowsById = new Map(rows.map((row) => [row.comment.id, row]));
+          .where(inArray(commentList.commentId, ids));
+        const rowsById = new Map(rows.map((row) => [row.comment.commentId, row]));
 
         return {
-          comments: listed.map(({ id, depth }) => {
-            const { comment, username, vote } = rowsById.get(id)!; // comments are never deleted
+          comments: listed.flatMap(({ id, depth }) => {
+            const row = rowsById.get(id);
+            if (!row) return []; // a rebuild has just removed it
+            const { comment, vote } = row;
             return {
               id,
               parentId: comment.parentId,
@@ -99,12 +108,12 @@ const CommentsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
               content: comment.content,
               score: comment.score,
               createdAt: comment.createdAt.toISOString(),
-              author: { id: comment.authorId, username },
+              author: { id: comment.authorId, username: comment.authorName },
               vote: vote ?? "none",
             };
           }),
           page,
-          hasMore: items.length > start + PAGE_SIZE,
+          hasMore: threads.length > start + PAGE_SIZE,
         };
       },
     },
@@ -165,16 +174,27 @@ const CommentsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
           await call(ctx, "posts.get", { id: postId }); // fails if the post doesn't exist
         }
 
-        return this.db.transaction(async (tx) => {
+        const id = await this.db.transaction(async (tx) => {
           const [comment] = await tx
             .insert(comments)
             .values({ postId, parentId, content, authorId: user.id })
-            .returning({ id: comments.id });
+            .returning();
+          await saveCommentChanged(tx, comment!);
           // The posts service counts the comments of each post
           await saveMessages(tx, commentsOutbox, "comments.created", [{ id: comment!.id, postId }]);
-          return comment!;
+          return comment!.id;
         });
+        this.outboxWake.abort();
+        return { id };
       },
+    },
+
+    /**
+     * Fills the comment list again from the comments. Only needed if the list is wrong, for example after someone changed
+     * the database by hand. It can run at any time
+     */
+    async rebuildList(): ActionResult<"comments.rebuildList"> {
+      return { comments: await rebuildCommentList(this.db) };
     },
 
     /** Votes "up" or "down", or removes the vote with "none" */
@@ -188,7 +208,7 @@ const CommentsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
         const { user } = ctx.meta;
         if (!user) throw new Errors.MoleculerClientError("Sign in to vote", 401, "NOT_SIGNED_IN");
 
-        return this.db.transaction(async (tx) => {
+        const result = await this.db.transaction(async (tx) => {
           // Lock the comment, so that votes sent at the same time are counted one after the other
           const thisComment = eq(comments.id, id);
           const [comment] = await tx.select({ score: comments.score }).from(comments).where(thisComment).for("update");
@@ -208,9 +228,16 @@ const CommentsService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
           }
 
           const score = comment.score + voteValues[vote] - voteValues[previousVote];
-          await tx.update(comments).set({ score }).where(thisComment);
+          const [updated] = await tx
+            .update(comments)
+            .set({ score, version: sql`${comments.version} + 1` })
+            .where(thisComment)
+            .returning();
+          await saveCommentChanged(tx, updated!);
           return { id, score, vote };
         });
+        this.outboxWake.abort();
+        return result;
       },
     },
   },

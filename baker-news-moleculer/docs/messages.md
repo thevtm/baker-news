@@ -60,8 +60,8 @@ Messages bring each change from one to the other:
 
 A repeated or late message does no harm, because the service ignores a version that is older than the one in the list.
 
-The list is normally up to date within a few milliseconds, or after about a second for a comment. The `posts` service
-sends its messages at once, and doesn't wait for the next regular look at its outbox. After you submit a post, the web
+The list is normally up to date within a few milliseconds. The `posts` and `comments`
+services send their messages at once, and don't wait for the next regular look at their outbox. After you submit a post, the web
 app also waits until the post is in the list, for up to a second, so that you find it there. `posts.get` reads the tables for writing, so
 the page of a post is always up to date. That matters because it opens right after someone submits the post.
 
@@ -74,6 +74,37 @@ after you restart it.
 When you add code that changes a post, raise its `version` and call `savePostChanged` in the same transaction. The code
 is in [services/posts/post-list.ts](../services/posts/post-list.ts).
 
+## Comment list
+
+The `comments` service has the same split as the [post list](#post-list). `comments.comments` and `comments.comment_votes`
+are the tables to write. `comments.comment_list` is the table to read, with one row for each comment, including the
+author's name. Each new comment or vote raises the `version` of the comment and saves a `comments.changed` message with
+the whole comment. The service handles that message itself, and writes the row. `comments.list` adds the votes of the
+signed-in user.
+
+- The list is normally up to date within a few milliseconds. The page doesn't wait for it: it shows your new comment and
+  your vote by itself.
+- A reply whose parent is not in the list stays hidden until the parent arrives. This can only happen if the message about
+  the parent failed, or if several `comments` processes handle messages at the same time.
+- To repair the list, run `call comments.rebuildList` in the REPL, for the same reasons as for posts, also after the
+  migration if the app was running then.
+- When you add code that changes a comment, raise its `version` and call `saveCommentChanged` in the same transaction. The
+  code is in [services/comments/comment-list.ts](../services/comments/comment-list.ts).
+
+### Order of the comments
+
+The place of a comment depends on the scores of all the comments above it in its thread. The table doesn't store that
+place. `comments.list` reads the IDs of all the post's comments, already sorted by score, from an index, puts them into
+threads in memory, and then reads one page of rows.
+
+The other way is to store a sort key in each row, made of the scores and IDs of all the comments above it. PostgreSQL could
+then read a page directly. That is faster for posts with thousands of comments, but:
+
+- A vote would have to change the key of every reply below the comment, and a message that arrives late could leave wrong
+  keys behind.
+- Each level makes the key longer, and an index entry can have at most about 2,700 bytes after compression. Replying in a
+  very deep thread would fail.
+
 ## Author names
 
 The `posts` service keeps its own copy of every username, in the table `posts.authors`. This is a read model: a copy of
@@ -85,7 +116,8 @@ another service's data, stored for one purpose. Showing posts then needs no call
 If the `posts` service is down, the message waits, and the service catches up when it runs again. Until the name arrives,
 which normally takes about a second, the post list shows "unknown user".
 
-The `comments` service has a copy too, in `comments.authors`, which works the same way.
+The `comments` service has a copy too, in `comments.authors`, which works the same way and also fills the
+[comment list](#comment-list).
 
 Usernames can't change. If that becomes possible, the message needs a version, because an old name could arrive after a
 newer one.
@@ -94,7 +126,7 @@ newer one.
 
 The `posts` service keeps the number of comments of each post, so that the post list needs no call to `comments`. With
 each new comment or reply, the `comments` service saves a `comments.created` message, and the `posts` service adds 1. The
-number is normally up to date after about a second.
+number is normally up to date within a few milliseconds.
 
 ### Wrong comment counts
 

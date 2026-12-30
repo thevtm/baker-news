@@ -12,12 +12,12 @@ import { listFailedMessages } from "../messages/failed.ts";
 import { natsUrl } from "../moleculer.config.ts";
 import { call, type Comment, type Post, type Vote } from "../services/actions.ts";
 import CommentsService from "../services/comments/comments.service.ts";
-import { commentAuthors, commentsOutbox } from "../services/comments/schema.ts";
+import { commentAuthors, comments as commentsTable, commentsOutbox } from "../services/comments/schema.ts";
 import PostsService from "../services/posts/posts.service.ts";
 import { authors, posts as postsTable, postsHandledMessages } from "../services/posts/schema.ts";
 import { usersOutbox } from "../services/users/schema.ts";
 import UsersService from "../services/users/users.service.ts";
-import { isPostListCurrent, startNode } from "./helpers/broker.ts";
+import { isCommentListCurrent, isPostListCurrent, startNode } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
 import { deleteStreams } from "./helpers/nats.ts";
 
@@ -226,6 +226,31 @@ const actions: Action[] = [
     },
   },
   {
+    name: "send a message about a changed comment again",
+    weight: 1,
+    needs: [],
+    isPossible: () => comments.size > 0,
+    async run() {
+      const [comment] = await database.db
+        .select()
+        .from(commentsTable)
+        .where(eq(commentsTable.id, pick(comments.keys())));
+      await caller.sendToChannel("comments.changed", { ...comment!, createdAt: comment!.createdAt.toISOString() });
+      return `the message about version ${comment!.version} of comment ${comment!.id} is sent again`;
+    },
+  },
+  {
+    name: "rebuild the comment list",
+    weight: 1,
+    needs: ["comments"],
+    isPossible: () => steps.length > STEPS / 2, // as for the corrections below
+    async run() {
+      const { comments: count } = await call(caller, "comments.rebuildList", {});
+      assert.equal(count, comments.size);
+      return "rebuild the comment list";
+    },
+  },
+  {
     name: "rebuild the post list",
     weight: 1,
     needs: ["posts"],
@@ -296,6 +321,7 @@ async function settle() {
     return handled.every((count) => count === 1);
   });
   await until("the post list is up to date", () => isPostListCurrent(db));
+  await until("the comment list is up to date", () => isCommentListCurrent(db));
 }
 
 /** Loads every page of a list. */

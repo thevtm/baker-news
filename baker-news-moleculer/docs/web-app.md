@@ -104,7 +104,8 @@ call comments.list --postId 1
 ```
 
 - `comments.list` returns pages of 100 comments. Each comment comes right before its replies, and `depth` tells how far
-  to indent it. Comments with the same parent are sorted like posts: highest score first, then newest first.
+  to indent it. Comments with the same parent are sorted like posts: highest score first, then newest first. It reads a
+  table of its own, the [comment list](messages.md#comment-list).
 - `comments.create` asks the `posts` service whether the post exists. For a reply, it only checks that the parent
   comment exists.
 - Votes work like those on posts, but send no live updates.

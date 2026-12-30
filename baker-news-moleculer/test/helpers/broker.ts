@@ -6,7 +6,8 @@ import { type BrokerOptions, ServiceBroker, type ServiceSchema } from "moleculer
 
 import type { Database } from "../../db/index.ts";
 import config, { createChannels, natsUrl } from "../../moleculer.config.ts";
-import { commentAuthors, comments } from "../../services/comments/schema.ts";
+import { updateCommentList } from "../../services/comments/comment-list.ts";
+import { commentAuthors, commentList, comments, commentVotes } from "../../services/comments/schema.ts";
 import { updatePostList } from "../../services/posts/post-list.ts";
 import { authors, postList, posts, postVotes } from "../../services/posts/schema.ts";
 import { users } from "../../services/users/schema.ts";
@@ -76,14 +77,44 @@ export async function deletePosts(db: Database) {
   for (const table of [postVotes, posts, postList]) await db.delete(table);
 }
 
-/** Adds a comment and returns its ID. Doesn't change the comment count of the post. */
-export async function addComment(
-  db: Database,
-  values: Pick<typeof comments.$inferInsert, "postId" | "authorId"> & Partial<typeof comments.$inferInsert>,
-) {
-  const [comment] = await db
+type NewComment = Pick<typeof comments.$inferInsert, "postId" | "authorId"> & Partial<typeof comments.$inferInsert>;
+
+/** Adds comments, also to the comment list, and returns their IDs. Doesn't change the comment count of the post. */
+export async function addComments(db: Database, values: NewComment[]) {
+  const added = await db
     .insert(comments)
-    .values({ content: "Tasty", ...values })
+    .values(values.map((value) => ({ content: "Tasty", ...value })))
     .returning();
-  return comment!.id;
+  await updateCommentList(
+    db,
+    added.map((comment) => ({ ...comment, createdAt: comment.createdAt.toISOString() })),
+  );
+  return added.map(({ id }) => id);
+}
+
+/** Adds one comment, as `addComments` does, and returns its ID. */
+export async function addComment(db: Database, values: NewComment) {
+  const [id] = await addComments(db, [values]);
+  return id!;
+}
+
+/** Checks whether the comment list shows the newest version of every comment. */
+export async function isCommentListCurrent(db: Database) {
+  const behind = await db
+    .select({ id: comments.id })
+    .from(comments)
+    .leftJoin(commentList, eq(commentList.commentId, comments.id))
+    .where(sql`${commentList.version} is distinct from ${comments.version}`);
+  return behind.length === 0;
+}
+
+/** Waits until every message about a comment has reached the comment list. */
+export async function waitForCommentList(db: Database) {
+  while (!(await isCommentListCurrent(db))) await setTimeout(50);
+}
+
+/** Removes all comments and their votes while the services run, for the same reason as in `deletePosts`. */
+export async function deleteComments(db: Database) {
+  await waitForCommentList(db);
+  for (const table of [commentVotes, comments, commentList]) await db.delete(table);
 }
