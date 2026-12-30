@@ -43,6 +43,13 @@
       "when": 1798370124104,
       "tag": "0005_comment_count_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798647360733,
+      "tag": "0006_post_list",
+      "breakpoints": true
     }
   ]
 }

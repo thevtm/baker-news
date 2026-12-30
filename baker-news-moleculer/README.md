@@ -113,8 +113,8 @@ PostgreSQL uses the same port as in the other Baker News projects, so stop their
 ## More documentation
 
 - [Web app](docs/web-app.md): how it is built, submitting posts, live updates and comments
-- [Messages between services](docs/messages.md): events and channels, failed and repeated messages, author names and
-  comment counts
+- [Messages between services](docs/messages.md): events and channels, failed and repeated messages, the post list, author
+  names and comment counts
 - [Testing](docs/testing.md): the tests, the visual tests and the dead code check
 - [Hotspots](docs/hotspots.md): find code that may be better rewritten
 - [Dependency graph](docs/dependency-graph.md): see which files depend on each other

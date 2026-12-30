@@ -5,8 +5,8 @@ import { type Browser, chromium, type Page } from "@playwright/test";
 
 import { call } from "../services/actions.ts";
 import { comments, commentVotes } from "../services/comments/schema.ts";
-import { posts, postVotes } from "../services/posts/schema.ts";
-import { addComment, addPost, addUser } from "./helpers/broker.ts";
+import { postList, posts } from "../services/posts/schema.ts";
+import { addComment, addPost, addUser, deletePosts } from "./helpers/broker.ts";
 import { signIn, startWebApp, type WebApp } from "./helpers/web.ts";
 
 // Uses the built web app in a real browser
@@ -32,8 +32,7 @@ after(async () => {
 beforeEach(async () => {
   await app.db.delete(commentVotes);
   await app.db.delete(comments);
-  await app.db.delete(postVotes);
-  await app.db.delete(posts);
+  await deletePosts(app.db);
   postId = await addPost(app.db, { authorId, title: "Fresh bread" });
   page = await (await browser.newContext()).newPage();
   page.setDefaultTimeout(5_000);
@@ -60,7 +59,7 @@ test("opens from the post list, and shows each comment above its replies", async
   const low = await add("Low", undefined, -1);
   await add("Reply to low", low, 5);
   await add("High", undefined, 2);
-  await app.db.update(posts).set({ commentCount: 3 });
+  for (const table of [posts, postList]) await app.db.update(table).set({ commentCount: 3 });
 
   await open("/");
   await page.getByRole("link", { name: "3 comments" }).click();

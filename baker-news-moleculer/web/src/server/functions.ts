@@ -60,6 +60,8 @@ export const submitPost = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ id: number } | { error: string }> => {
     try {
       const { id } = await callService("posts.create", data);
+      // The post is saved, so a problem with the list must not look like an error
+      await callService("posts.waitUntilListed", { id }).catch(() => {});
       return { id };
     } catch (error) {
       if (isSignedOut(error)) return { error: signedOutMessages.post };

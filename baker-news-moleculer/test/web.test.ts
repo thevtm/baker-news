@@ -7,7 +7,7 @@ import { broadcast, call } from "../services/actions.ts";
 import PostsService from "../services/posts/posts.service.ts";
 import { posts, postVotes } from "../services/posts/schema.ts";
 import { users } from "../services/users/schema.ts";
-import { addPost, addUser } from "./helpers/broker.ts";
+import { addPost, addUser, deletePosts } from "./helpers/broker.ts";
 import { signIn, startWebApp, type WebApp } from "./helpers/web.ts";
 
 // Uses the built web app in a real browser
@@ -29,8 +29,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-  await app.db.delete(postVotes);
-  await app.db.delete(posts);
+  await deletePosts(app.db);
   await app.db.delete(users);
   authorId = await addUser(app.db, "author");
   page = await (await browser.newContext()).newPage();

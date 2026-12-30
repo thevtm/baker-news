@@ -7,7 +7,7 @@ import { setTimeout } from "node:timers/promises";
 
 import { sql } from "drizzle-orm";
 
-import { posts } from "../services/posts/schema.ts";
+import { postList } from "../services/posts/schema.ts";
 import { addPost, addUser } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
 import { findFreePort } from "./helpers/web.ts";
@@ -66,7 +66,7 @@ test("`pnpm run start` starts the services and the web app", { timeout: 30_000 }
 
 test("a page fails after 5 seconds when the database is stuck", { timeout: 15_000 }, async () => {
   await database.db.transaction(async (tx) => {
-    await tx.execute(sql`lock table ${posts} in access exclusive mode`);
+    await tx.execute(sql`lock table ${postList} in access exclusive mode`);
     const response = await fetch(url, { signal: AbortSignal.timeout(8_000) });
     assert.equal(response.status, 500);
     assert.match(await response.text(), /Something went wrong/);
