@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, gt, inArray, lte, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, gt, gte, inArray, lte, notExists, sql } from "drizzle-orm";
 
 import type { Database } from "../../db/index.ts";
 import { saveMessages } from "../../db/outbox.ts";
@@ -72,12 +72,12 @@ export async function saveAuthor(db: Database, { id, username }: User) {
 
 /**
  * Writes every comment to the comment list again, and removes the ones that no longer exist, while the service keeps
- * working. Returns the number of comments.
+ * working. Returns the number of comments. Also removes rows that are newer than their comment: they come from an old
+ * message, from before the database was emptied, and would never be updated.
  */
 export async function rebuildCommentList(db: Database) {
-  await db
-    .delete(commentList)
-    .where(notExists(db.select().from(comments).where(eq(comments.id, commentList.commentId))));
+  const isSource = and(eq(comments.id, commentList.commentId), gte(comments.version, commentList.version));
+  await db.delete(commentList).where(notExists(db.select().from(comments).where(isSource)));
   let count = 0;
   let lastId = 0;
   while (true) {

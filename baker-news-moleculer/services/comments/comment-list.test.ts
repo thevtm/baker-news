@@ -186,6 +186,8 @@ test("a rebuild adds missing comments, repairs wrong ones and removes deleted on
   await updateCommentList(database.db, [change({ id: 2 ** 31 - 1 })]); // no such comment
   const isFirst = eq(commentList.commentId, built[0]!.commentId);
   await database.db.update(commentList).set({ score: 100, authorName: null }).where(isFirst);
+  // From before the database was emptied, when another comment had this ID
+  await updateCommentList(database.db, [change({ id: built[1]!.commentId, content: "Old", version: 50 })]);
   await call(broker, "comments.rebuildList", {});
   assert.deepEqual(await rows(), built);
 });

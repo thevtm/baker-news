@@ -82,10 +82,11 @@ author's name. Each new comment or vote raises the `version` of the comment and 
 the whole comment. The service handles that message itself, and writes the row. `comments.list` adds the votes of the
 signed-in user.
 
-- The list is normally up to date within a few milliseconds. The page doesn't wait for it: it shows your new comment and
-  your vote by itself.
-- A reply whose parent is not in the list stays hidden until the parent arrives. This can only happen if the message about
-  the parent failed, or if several `comments` processes handle messages at the same time.
+- The list is normally up to date within a few milliseconds. The page shows your new comment and your vote by itself,
+  until you load it again. If the list is behind at that moment, for example because the database was down, you see the old
+  score, and your new comment is missing until the list has caught up.
+- A reply whose parent is not in the list stays hidden until the parent arrives. This happens if the message about the
+  parent failed, or if the parent was written while the migration ran.
 - To repair the list, run `call comments.rebuildList` in the REPL, for the same reasons as for posts, also after the
   migration if the app was running then.
 - When you add code that changes a comment, raise its `version` and call `saveCommentChanged` in the same transaction. The

@@ -433,6 +433,7 @@ test("vote on a comment, and remove the vote", async () => {
   await voteUp.click();
   await comment("Tasty").getByText("5 points").waitFor();
 
+  await waitForCommentList(app.db);
   await page.reload({ waitUntil: "networkidle" });
   assert.equal(await voteUp.getAttribute("aria-pressed"), "true");
   await voteUp.click();
