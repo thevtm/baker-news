@@ -64,6 +64,8 @@ export interface Actions {
   "posts.getScores": { params: { ids: number[] }; result: PostScore[] };
   "posts.create": { params: { title: string; url: string }; result: { id: number } };
   "posts.vote": { params: { id: number; vote: Vote }; result: PostScore & { vote: Vote } };
+  "posts.waitUntilListed": { params: { id: number }; result: { listed: boolean } };
+  "posts.rebuildList": { params: object; result: { posts: number } };
   "posts.correctCommentCounts": { params: object; result: { checked: number; corrected: number } };
   "users.getMany": { params: { ids: number[] }; result: User[] };
   "users.signIn": { params: { username: string }; result: User };
@@ -81,6 +83,12 @@ export interface Messages {
   "users.created": User;
   /** Someone commented on a post or replied to a comment. */
   "comments.created": { id: number; postId: number };
+  /** Someone submitted a post, or its score or comment count changed. Has the whole post, as it is after the change. */
+  "posts.changed": Omit<Post, "author" | "vote"> & {
+    authorId: number;
+    /** Messages can arrive twice or late. The post with the highest version is the newest. */
+    version: number;
+  };
 }
 
 /** Data that travels with a request through every service it reaches. */

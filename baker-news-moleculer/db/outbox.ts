@@ -36,7 +36,13 @@ export async function saveMessages<Name extends keyof Messages>(
   if (payloads.length > 0) await tx.insert(outbox).values(payloads.map((payload) => ({ channel, payload })));
 }
 
-type OutboxVars = DatabaseVars & { outboxStop: AbortController; outboxDone: Promise<void> };
+/** For the type of a service that uses `OutboxMixin`. */
+export type OutboxVars = DatabaseVars & {
+  /** Ends the wait before the next look at the outbox. Without this, a new message waits for up to a second. */
+  outboxWake: AbortController;
+  outboxStop: AbortController;
+  outboxDone: Promise<void>;
+};
 
 /**
  * Gives a service a database connection pool as `this.db`, and sends the messages in its outbox to their channels,
@@ -61,21 +67,27 @@ export function OutboxMixin(outbox: OutboxTable) {
       },
     },
 
+    created() {
+      this.outboxWake = new AbortController();
+    },
+
     started() {
       this.outboxStop = new AbortController();
       const { signal } = this.outboxStop;
 
       const sendMessages = async () => {
         while (!signal.aborted) {
-          let delay = POLL_INTERVAL;
+          // Before it looks, so that a message saved in the meantime ends the next wait at once
+          this.outboxWake = new AbortController();
+          let wait = { delay: POLL_INTERVAL, signal: AbortSignal.any([signal, this.outboxWake.signal]) };
           try {
             while (!signal.aborted && (await this.sendNextMessage()));
           } catch (error) {
             // For example, NATS is down, or no service that receives from this channel has ever run
             this.logger.warn("Could not send a message. It stays in the outbox:", (error as Error).message);
-            delay = RETRY_DELAY;
+            wait = { delay: RETRY_DELAY, signal }; // new messages would fail too
           }
-          await setTimeout(delay, undefined, { signal }).catch(() => {}); // stopping ends the wait
+          await setTimeout(wait.delay, undefined, { signal: wait.signal }).catch(() => {}); // a signal ends the wait
         }
       };
       this.outboxDone = sendMessages();

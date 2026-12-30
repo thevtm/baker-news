@@ -11,7 +11,7 @@ import { call } from "../services/actions.ts";
 import CommentsService from "../services/comments/comments.service.ts";
 import { commentAuthors, comments, commentsOutbox } from "../services/comments/schema.ts";
 import PostsService from "../services/posts/posts.service.ts";
-import { authors, posts, postsHandledMessages } from "../services/posts/schema.ts";
+import { authors, postList, posts, postsHandledMessages, postsOutbox, postVotes } from "../services/posts/schema.ts";
 import { users, usersOutbox } from "../services/users/schema.ts";
 import UsersService from "../services/users/users.service.ts";
 import { addPost, startNode } from "./helpers/broker.ts";
@@ -32,8 +32,9 @@ after(() => database?.drop());
 beforeEach(async () => {
   namespace = `test-${randomUUID()}`;
   running = [];
-  const tables = [users, usersOutbox, authors, posts, postsHandledMessages, commentAuthors, comments, commentsOutbox];
-  for (const table of tables) await database.db.delete(table);
+  const { db } = database;
+  for (const table of [users, usersOutbox, commentAuthors, comments, commentsOutbox]) await db.delete(table);
+  for (const table of [postVotes, posts, postList, postsOutbox, postsHandledMessages, authors]) await db.delete(table);
 });
 
 afterEach(async () => {
@@ -158,6 +159,26 @@ test("the posts service counts the replies that were sent while it was down", { 
   await start(PostsService);
   await until(async () => (await database.db.$count(postsHandledMessages)) === 2);
   assert.deepEqual(await commentCounts(), [2]);
+});
+
+test("the post list shows new posts, votes, comments and names", { timeout: 15_000 }, async () => {
+  const postsBroker = await start(PostsService);
+  const usersBroker = await start(UsersService);
+  const commentsBroker = await start(CommentsService);
+  await commentsBroker.waitForServices("posts", 5_000);
+
+  const author = await signIn(usersBroker, "alice");
+  const as = { meta: { user: { id: author.id } } };
+  const { id } = await call(postsBroker, "posts.create", { title: "Fresh bread", url: "https://example.com" }, as);
+  await call(postsBroker, "posts.vote", { id, vote: "up" }, as);
+  await comment(commentsBroker, id);
+
+  const listed = async () => (await call(postsBroker, "posts.list", {}, as)).posts;
+  await until(async () => (await listed())[0]?.commentCount === 1 && (await knownAuthors()).length === 1);
+  const [post, ...others] = await listed();
+  assert.deepEqual([post?.id, post?.title, post?.score, post?.vote], [id, "Fresh bread", 1, "up"]);
+  assert.deepEqual(post?.author, author);
+  assert.equal(others.length, 0);
 });
 
 test("messages sent during a database outage are handled afterwards", { timeout: 30_000 }, async () => {

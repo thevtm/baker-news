@@ -1,8 +1,8 @@
 import { type Page, test } from "@playwright/test";
 
-import { posts, postVotes } from "../../services/posts/schema.ts";
+import { postVotes } from "../../services/posts/schema.ts";
 import { users } from "../../services/users/schema.ts";
-import { addPost, addUser } from "../helpers/broker.ts";
+import { addPost, addUser, deletePosts } from "../helpers/broker.ts";
 import { signIn, startWebApp, type WebApp } from "../helpers/web.ts";
 import { expectScreenshot } from "./screenshot.ts";
 
@@ -18,8 +18,7 @@ test.beforeAll(async () => {
 test.afterAll(() => app?.stop());
 
 test.beforeEach(async () => {
-  await app.db.delete(postVotes);
-  await app.db.delete(posts);
+  await deletePosts(app.db);
   await app.db.delete(users);
   userId = await addUser(app.db, "alice");
 });

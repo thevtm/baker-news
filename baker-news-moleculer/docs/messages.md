@@ -40,16 +40,44 @@ that is already in the table.
 
 A service could save data and then crash before it sends the message about it. To prevent that, a service saves its
 messages in its own `outbox` table, in the same transaction as the data. `OutboxMixin` in [db/outbox.ts](../db/outbox.ts)
-checks the table every second, sends the messages and removes each one once NATS has stored it. If NATS is down, or no
+checks the table every second, or earlier after `outboxWake.abort()`, sends the messages and removes each one once NATS has stored it. If NATS is down, or no
 service has listened to the channel yet, the messages wait in the table.
+
+## Post list
+
+The `posts` service has two sets of tables, one to write and one to read. This split is called CQRS (command query
+responsibility segregation):
+
+- **To write**: `posts.posts` and `posts.post_votes` hold the posts and votes. Every change starts here.
+- **To read**: `posts.post_list` has one row for each post, with everything that the list shows, also the author's name.
+
+Messages bring each change from one to the other:
+
+1. A new post, a vote or a comment changes a row in `posts.posts` and raises its `version` by 1. The same transaction
+   saves a `posts.changed` message with the whole post.
+2. The message goes through a channel back to the `posts` service, which writes the row in `post_list`.
+3. `posts.list` reads `post_list` and adds the votes of the signed-in user, which are different for each person.
+
+A repeated or late message does no harm, because the service ignores a version that is older than the one in the list.
+
+The list is normally up to date within a few milliseconds, or after about a second for a comment. The `posts` service
+sends its messages at once, and doesn't wait for the next regular look at its outbox. After you submit a post, the web
+app also waits until the post is in the list, for up to a second, so that you find it there. `posts.get` reads the tables for writing, so
+the page of a post is always up to date. That matters because it opens right after someone submits the post.
+
+If the list is ever wrong, for example after you changed the database by hand, run `call posts.rebuildList` in the REPL.
+It writes every post to the list again, also while the app is in use.
+
+When you add code that changes a post, raise its `version` and call `savePostChanged` in the same transaction. The code
+is in [services/posts/post-list.ts](../services/posts/post-list.ts).
 
 ## Author names
 
 The `posts` service keeps its own copy of every username, in the table `posts.authors`. This is a read model: a copy of
-another service's data, stored for one purpose. The post list then needs one query and no call to the `users` service.
+another service's data, stored for one purpose. Showing posts then needs no call to the `users` service.
 
 1. When someone signs in for the first time, the `users` service saves the account and a `users.created` message.
-2. The message goes through the channel to the `posts` service, which saves the name.
+2. The message goes through the channel to the `posts` service, which saves the name, also in the [post list](#post-list).
 
 If the `posts` service is down, the message waits, and the service catches up when it runs again. Until the name arrives,
 which normally takes about a second, the post list shows "unknown user".

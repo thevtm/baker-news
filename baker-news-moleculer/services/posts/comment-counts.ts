@@ -1,8 +1,9 @@
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
 import type { Database } from "../../db/index.ts";
 import { call } from "../actions.ts";
+import { savePostChanged } from "./post-list.ts";
 import { commentCountProgress, posts, postsHandledMessages } from "./schema.ts";
 
 const POSTS_PER_CHECK = 500; // comments.getCounts accepts up to 1,000
@@ -44,12 +45,13 @@ async function correctCommentCount(db: Database, broker: ServiceBroker, postId: 
           .map((messageId) => ({ channel: "comments.created", messageId }));
         await tx.insert(postsHandledMessages).values(messages).onConflictDoNothing();
       }
-      const updated = await tx
+      const [updated] = await tx
         .update(posts)
-        .set({ commentCount: ids.length })
+        .set({ commentCount: ids.length, version: sql`${posts.version} + 1` })
         .where(and(eq(posts.id, postId), eq(posts.commentCount, post.count)))
-        .returning({ id: posts.id });
-      if (updated.length === 0) throw new CountChangedError(); // also undoes the records of the messages
+        .returning();
+      if (!updated) throw new CountChangedError(); // also undoes the records of the messages
+      await savePostChanged(tx, updated);
     });
   } catch (error) {
     if (error instanceof CountChangedError) return;

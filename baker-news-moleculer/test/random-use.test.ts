@@ -14,10 +14,10 @@ import { call, type Comment, type Post, type Vote } from "../services/actions.ts
 import CommentsService from "../services/comments/comments.service.ts";
 import { commentAuthors, commentsOutbox } from "../services/comments/schema.ts";
 import PostsService from "../services/posts/posts.service.ts";
-import { authors, postsHandledMessages } from "../services/posts/schema.ts";
+import { authors, posts as postsTable, postsHandledMessages } from "../services/posts/schema.ts";
 import { usersOutbox } from "../services/users/schema.ts";
 import UsersService from "../services/users/users.service.ts";
-import { startNode } from "./helpers/broker.ts";
+import { isPostListCurrent, startNode } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
 import { deleteStreams } from "./helpers/nats.ts";
 
@@ -212,6 +212,31 @@ const actions: Action[] = [
     },
   },
   {
+    name: "send a message about a post again",
+    weight: 1,
+    needs: [],
+    isPossible: () => posts.size > 0,
+    async run() {
+      const [post] = await database.db
+        .select()
+        .from(postsTable)
+        .where(eq(postsTable.id, pick(posts.keys())));
+      await caller.sendToChannel("posts.changed", { ...post!, createdAt: post!.createdAt.toISOString() });
+      return `the message about version ${post!.version} of post ${post!.id} is sent again`;
+    },
+  },
+  {
+    name: "rebuild the post list",
+    weight: 1,
+    needs: ["posts"],
+    isPossible: () => steps.length > STEPS / 2, // as for the corrections below
+    async run() {
+      const { posts: count } = await call(caller, "posts.rebuildList", {});
+      assert.equal(count, posts.size);
+      return "rebuild the post list";
+    },
+  },
+  {
     name: "correct the comment counts",
     weight: 1,
     needs: ["posts", "comments"],
@@ -270,6 +295,7 @@ async function settle() {
     ]);
     return handled.every((count) => count === 1);
   });
+  await until("the post list is up to date", () => isPostListCurrent(db));
 }
 
 /** Loads every page of a list. */

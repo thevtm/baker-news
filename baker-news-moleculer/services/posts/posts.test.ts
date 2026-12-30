@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 
-import { desc, sql } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
 import { addPost, startBroker } from "../../test/helpers/broker.ts";
 import { createTestDatabase } from "../../test/helpers/database.ts";
-import { call, type EventContext, type PostScore, type Vote } from "../actions.ts";
+import { call, type EventContext, type Messages, type PostScore, type Vote } from "../actions.ts";
+import { updatePostList } from "./post-list.ts";
 import PostsService from "./posts.service.ts";
-import { authors, posts, postVotes } from "./schema.ts";
+import { authors, postList, posts, postsOutbox, postVotes } from "./schema.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let broker: ServiceBroker;
@@ -34,12 +35,19 @@ after(async () => {
 
 beforeEach(async () => {
   sentScores = [];
-  await database.db.delete(postVotes);
-  await database.db.delete(posts);
+  for (const table of [postVotes, posts, postList, postsOutbox]) await database.db.delete(table);
 });
 
 const as = (userId: number) => ({ meta: { user: { id: userId } } });
-const list = (page?: number, userId?: number) => call(broker, "posts.list", { page }, userId ? as(userId) : {});
+/** Lists posts after every message has arrived. There is no NATS here, so this passes the messages on. */
+async function list(page?: number, userId?: number) {
+  const messages = await database.db.select().from(postsOutbox).orderBy(asc(postsOutbox.id));
+  for (const { id, payload } of messages) {
+    await updatePostList(database.db, [payload as Messages["posts.changed"]]);
+    await database.db.delete(postsOutbox).where(eq(postsOutbox.id, id));
+  }
+  return call(broker, "posts.list", { page }, userId ? as(userId) : {});
+}
 const vote = (id: number, type: Vote, userId = 1) => call(broker, "posts.vote", { id, vote: type }, as(userId));
 const create = (title: string, url = "https://example.com", userId = 1) =>
   call(broker, "posts.create", { title, url }, as(userId));
@@ -74,14 +82,14 @@ test("the index matches the order of the list", async () => {
   const plan = await database.db.transaction(async (tx) => {
     // The test table is so small that PostgreSQL would read all of it otherwise
     await tx.execute(sql`set local enable_seqscan = off`);
-    const order = [desc(posts.score), desc(posts.createdAt), desc(posts.id)];
+    const order = [desc(postList.score), desc(postList.createdAt), desc(postList.postId)];
     const query = tx
       .select()
-      .from(posts)
+      .from(postList)
       .orderBy(...order);
     return JSON.stringify((await tx.execute(sql`explain ${query.limit(31)}`)).rows);
   });
-  assert.match(plan, /posts_top_idx/);
+  assert.match(plan, /post_list_top_idx/);
   assert.doesNotMatch(plan, /Sort/);
 });
 

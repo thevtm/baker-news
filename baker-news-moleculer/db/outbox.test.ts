@@ -8,7 +8,7 @@ import { ServiceBroker } from "moleculer";
 import { usersOutbox } from "../services/users/schema.ts";
 import UsersService from "../services/users/users.service.ts";
 import { createTestDatabase } from "../test/helpers/database.ts";
-import { saveMessages } from "./outbox.ts";
+import { type OutboxVars, saveMessages } from "./outbox.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 
@@ -48,3 +48,26 @@ test("two processes of a service send each message once, oldest first", { timeou
   assert.deepEqual(sent, users);
   assert.equal(mostAtOnce, 1); // messages that are sent at the same time could arrive in any order
 });
+
+test(
+  "a service can send a new message without waiting for the next look at the outbox",
+  { timeout: 10_000 },
+  async () => {
+    const broker = new ServiceBroker({ logger: false });
+    broker.sendToChannel = async () => {};
+    const settings = { ...UsersService.settings, databaseUrl: database.url };
+    const service = broker.createService({ ...UsersService, settings }) as unknown as OutboxVars;
+    await broker.start();
+    try {
+      const start = Date.now();
+      for (let id = 1; id <= 5; id++) {
+        await saveMessages(database.db, usersOutbox, "users.created", [{ id, username: "alice" }]);
+        service.outboxWake.abort();
+        while ((await database.db.$count(usersOutbox)) > 0) await setTimeout(5);
+      }
+      assert.ok(Date.now() - start < 2_500, "This takes about 5 seconds if each message waits for the next look");
+    } finally {
+      await broker.stop();
+    }
+  },
+);
