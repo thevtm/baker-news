@@ -3,10 +3,13 @@ import { after, before, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 
 import { eq } from "drizzle-orm";
-import { ServiceBroker } from "moleculer";
+import { ServiceBroker, type ServiceSchema } from "moleculer";
 
 import { call } from "../services/actions.ts";
+import PostsService from "../services/posts/posts.service.ts";
+import { postsOutbox } from "../services/posts/schema.ts";
 import { usersOutbox } from "../services/users/schema.ts";
+import UsersWorkerService from "../services/users/users--worker.service.ts";
 import UsersService from "../services/users/users.service.ts";
 import { createTestDatabase } from "../test/helpers/database.ts";
 
@@ -36,7 +39,10 @@ test("two processes of a service send each message once, oldest first", { timeou
       sent.push(payload);
       sending--;
     };
-    broker.createService({ ...UsersService, settings: { ...UsersService.settings, databaseUrl: database.url } });
+    broker.createService({
+      ...UsersWorkerService,
+      settings: { ...UsersWorkerService.settings, databaseUrl: database.url },
+    });
     return broker;
   });
   try {
@@ -49,19 +55,53 @@ test("two processes of a service send each message once, oldest first", { timeou
   assert.equal(mostAtOnce, 1); // messages that are sent at the same time could arrive in any order
 });
 
-test("a service sends a new message without waiting for the next look at the outbox", { timeout: 10_000 }, async () => {
+/** Starts services that send their messages nowhere. */
+async function startWithoutNats(...services: ServiceSchema<any, any, any>[]) {
   const broker = new ServiceBroker({ logger: false });
   broker.sendToChannel = async () => {};
-  const settings = { ...UsersService.settings, databaseUrl: database.url };
-  broker.createService({ ...UsersService, settings });
+  for (const service of services) {
+    broker.createService({ ...service, settings: { ...service.settings, databaseUrl: database.url } });
+  }
   await broker.start();
+  return broker;
+}
+
+/** Saves messages one after the other, and checks that each is sent before the next regular look at the outbox. */
+async function assertSentAtOnce(outbox: typeof usersOutbox, save: (i: number) => Promise<unknown>) {
+  const start = Date.now();
+  for (let i = 1; i <= 5; i++) {
+    await save(i);
+    while ((await database.db.$count(outbox)) > 0) await setTimeout(5);
+  }
+  assert.ok(Date.now() - start < 2_500, "This takes about 5 seconds if each message waits for the next look");
+}
+
+test("a service sends a new message without waiting for the next look at the outbox", { timeout: 10_000 }, async () => {
+  const broker = await startWithoutNats(PostsService);
   try {
-    const start = Date.now();
-    for (let id = 1; id <= 5; id++) {
-      await call(broker, "users.signIn", { username: `alice-${id}` });
-      while ((await database.db.$count(usersOutbox)) > 0) await setTimeout(5);
-    }
-    assert.ok(Date.now() - start < 2_500, "This takes about 5 seconds if each message waits for the next look");
+    const post = { title: "Fresh bread", url: "https://example.com" };
+    await assertSentAtOnce(postsOutbox, () => call(broker, "posts.create", post, { meta: { user: { id: 1 } } }));
+  } finally {
+    await broker.stop();
+  }
+});
+
+test("a worker sends a new message without waiting for the next look at the outbox", { timeout: 10_000 }, async () => {
+  const broker = await startWithoutNats(UsersService, UsersWorkerService);
+  try {
+    await assertSentAtOnce(usersOutbox, (i) => call(broker, "users.signIn", { username: `alice-${i}` }));
+  } finally {
+    await broker.stop();
+  }
+});
+
+test("saving works when the worker can't be woken, and the worker finds the message", { timeout: 10_000 }, async () => {
+  const broker = await startWithoutNats(UsersService, UsersWorkerService);
+  broker.broadcast = () => Promise.reject(new Error("No connection"));
+  try {
+    const bob = await call(broker, "users.signIn", { username: "bob" });
+    assert.equal(bob.username, "bob");
+    while ((await database.db.$count(usersOutbox)) > 0) await setTimeout(20);
   } finally {
     await broker.stop();
   }

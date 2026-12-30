@@ -5,6 +5,7 @@ import config from "../moleculer.config.ts";
 import { call, type User } from "../services/actions.ts";
 import CommentsService from "../services/comments/comments.service.ts";
 import PostsService from "../services/posts/posts.service.ts";
+import UsersWorkerService from "../services/users/users--worker.service.ts";
 import UsersService from "../services/users/users.service.ts";
 
 const USERNAMES = ["alice", "bob", "carol", "dave", "erin", "frank", "grace", "heidi", "ivan", "judy", "mallory"];
@@ -54,6 +55,7 @@ if (import.meta.main) {
   // Runs the services itself, so that it works whether or not the app is running
   const broker = new ServiceBroker({ ...config, logLevel: "warn" });
   broker.createService(UsersService);
+  broker.createService(UsersWorkerService);
   broker.createService(PostsService);
   broker.createService(CommentsService);
   await broker.start();
