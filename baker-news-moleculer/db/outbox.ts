@@ -5,7 +5,7 @@ import { integer, jsonb, type PgSchema, timestamp, varchar } from "drizzle-orm/p
 import type { ServiceSchema } from "moleculer";
 
 import type { Messages } from "../services/actions.ts";
-import type { Database } from "./index.ts";
+import type { Transaction } from "./index.ts";
 import { DatabaseMixin, type DatabaseVars } from "./mixin.ts";
 
 const POLL_INTERVAL = 1_000;
@@ -23,12 +23,21 @@ export function outboxTable(schema: PgSchema) {
 
 type OutboxTable = ReturnType<typeof outboxTable>;
 
-/**
- * Saves messages for a channel. Use the transaction that saves the data, so that both are saved or neither.
- * `OutboxMixin` sends them afterwards.
- */
+declare const canSaveMessages: unique symbol;
+/** A transaction of `Outbox`. TypeScript refuses any other one, because nothing would send its messages at once. */
+export type OutboxTransaction = Transaction & { [canSaveMessages]: true };
+
+export type Outbox = {
+  /**
+   * Runs a transaction that saves data and the messages about it, both or neither. Sends the messages right after it.
+   * Works like `this.db.transaction`.
+   */
+  transaction<Result>(work: (tx: OutboxTransaction) => Promise<Result>): Promise<Result>;
+};
+
+/** Saves messages for a channel, in the transaction that saves the data. `OutboxMixin` sends them afterwards. */
 export async function saveMessages<Name extends keyof Messages>(
-  tx: Pick<Database, "insert">,
+  tx: OutboxTransaction,
   outbox: OutboxTable,
   channel: Name,
   payloads: Messages[Name][],
@@ -38,15 +47,17 @@ export async function saveMessages<Name extends keyof Messages>(
 
 /** For the type of a service that uses `OutboxMixin`. */
 export type OutboxVars = DatabaseVars & {
-  /** Ends the wait before the next look at the outbox. Without this, a new message waits for up to a second. */
+  outbox: Outbox;
+  /** Ends the wait before the next look at the outbox. `outbox.transaction` uses it, so a service doesn't need to. */
   outboxWake: AbortController;
   outboxStop: AbortController;
   outboxDone: Promise<void>;
 };
 
 /**
- * Gives a service a database connection pool as `this.db`, and sends the messages in its outbox to their channels,
- * oldest first. A message stays in the outbox until NATS has stored it, so a crash can send it twice but can't lose it.
+ * Gives a service a database connection pool as `this.db`, and `this.outbox` to save data together with messages. Sends
+ * the messages to their channels, oldest first. A message stays in the outbox until NATS has stored it, so a crash can
+ * send it twice but can't lose it.
  */
 export function OutboxMixin(outbox: OutboxTable) {
   const mixin: Partial<ServiceSchema<object, { sendNextMessage(): Promise<boolean> }, OutboxVars>> = {
@@ -69,6 +80,13 @@ export function OutboxMixin(outbox: OutboxTable) {
 
     created() {
       this.outboxWake = new AbortController();
+      this.outbox = {
+        transaction: async (work) => {
+          const result = await this.db.transaction((tx) => work(tx as OutboxTransaction));
+          this.outboxWake.abort();
+          return result;
+        },
+      };
     },
 
     started() {

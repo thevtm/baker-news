@@ -1,7 +1,7 @@
 import { and, asc, eq, getTableColumns, gt, gte, inArray, lte, notExists, sql } from "drizzle-orm";
 
 import type { Database } from "../../db/index.ts";
-import { saveMessages } from "../../db/outbox.ts";
+import { type OutboxTransaction, saveMessages } from "../../db/outbox.ts";
 import type { Messages, User } from "../actions.ts";
 import { commentAuthors, commentList, comments, commentsOutbox } from "./schema.ts";
 
@@ -16,7 +16,7 @@ const toMessage = (comment: typeof comments.$inferSelect): Messages["comments.ch
  * Saves the message that brings a new or changed comment to the comment list. Use the transaction that changes the
  * comment, and raise its `version` in every change.
  */
-export const saveCommentChanged = (tx: Pick<Database, "insert">, comment: typeof comments.$inferSelect) =>
+export const saveCommentChanged = (tx: OutboxTransaction, comment: typeof comments.$inferSelect) =>
   saveMessages(tx, commentsOutbox, "comments.changed", [toMessage(comment)]);
 
 /**

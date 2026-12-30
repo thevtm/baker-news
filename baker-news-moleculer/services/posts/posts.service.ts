@@ -98,7 +98,7 @@ const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
 
     /** Counts a new comment, once. The same message can arrive twice */
     async "comments.created"({ id, postId }: Messages["comments.created"]) {
-      await handleOnce(this.db, postsHandledMessages, "comments.created", id, async (tx) => {
+      await handleOnce(this.outbox, postsHandledMessages, "comments.created", id, async (tx) => {
         const [post] = await tx
           .update(posts)
           .set({ commentCount: sql`${posts.commentCount} + 1`, version: sql`${posts.version} + 1` })
@@ -106,7 +106,6 @@ const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
           .returning();
         if (post) await savePostChanged(tx, post);
       });
-      this.outboxWake.abort();
     },
   },
 
@@ -186,12 +185,11 @@ const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
         const { user } = ctx.meta;
         if (!user) throw new Errors.MoleculerClientError("Sign in to submit a post", 401, "NOT_SIGNED_IN");
 
-        const id = await this.db.transaction(async (tx) => {
+        const id = await this.outbox.transaction(async (tx) => {
           const [post] = await tx.insert(posts).values({ title, url, authorId: user.id }).returning();
           await savePostChanged(tx, post!);
           return post!.id;
         });
-        this.outboxWake.abort();
         return { id };
       },
     },
@@ -227,7 +225,7 @@ const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
      * service also does this by itself every 5 minutes. Fails if a check is already running
      */
     async correctCommentCounts(): ActionResult<"posts.correctCommentCounts"> {
-      const check = correctCommentCounts(this.db, this.broker, this.countChecksStop.signal);
+      const check = correctCommentCounts(this.db, this.outbox, this.broker, this.countChecksStop.signal);
       this.countChecks.add(check);
       const result = await check.finally(() => this.countChecks.delete(check));
       if (!result) throw new Errors.MoleculerClientError("A check is already running", 409, "CHECK_RUNNING");
@@ -245,7 +243,7 @@ const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
         const { user } = ctx.meta;
         if (!user) throw new Errors.MoleculerClientError("Sign in to vote", 401, "NOT_SIGNED_IN");
 
-        const { changed, ...result } = await this.db.transaction(async (tx) => {
+        const { changed, ...result } = await this.outbox.transaction(async (tx) => {
           // Lock the post, so that votes sent at the same time are counted one after the other
           const [post] = await tx.select(scoreColumns).from(posts).where(eq(posts.id, id)).for("update");
           if (!post) throw new Errors.MoleculerClientError("Post not found", 404, "POST_NOT_FOUND");
@@ -276,7 +274,6 @@ const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
 
         // After the transaction, so that nobody sees a score that could still be rolled back
         if (changed) {
-          this.outboxWake.abort();
           const { score, scoreVersion } = result;
           await broadcast(ctx, "posts.scoreChanged", { id, score, scoreVersion });
         }
@@ -294,7 +291,7 @@ const PostsService: ServiceSchema<Partial<PostsSettings>, object, PostsVars> = {
         await setTimeout(this.settings.countCheckInterval, undefined, { signal }).catch(() => {}); // stopping ends the wait
         if (signal.aborted) return;
         try {
-          await correctCommentCounts(this.db, this.broker, signal);
+          await correctCommentCounts(this.db, this.outbox, this.broker, signal);
         } catch (error) {
           // For example, the comments service is down
           this.logger.warn("Could not check the comment counts. The next check tries again:", (error as Error).message);

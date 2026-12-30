@@ -174,7 +174,7 @@ const CommentsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
           await call(ctx, "posts.get", { id: postId }); // fails if the post doesn't exist
         }
 
-        const id = await this.db.transaction(async (tx) => {
+        const id = await this.outbox.transaction(async (tx) => {
           const [comment] = await tx
             .insert(comments)
             .values({ postId, parentId, content, authorId: user.id })
@@ -184,7 +184,6 @@ const CommentsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
           await saveMessages(tx, commentsOutbox, "comments.created", [{ id: comment!.id, postId }]);
           return comment!.id;
         });
-        this.outboxWake.abort();
         return { id };
       },
     },
@@ -208,7 +207,7 @@ const CommentsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
         const { user } = ctx.meta;
         if (!user) throw new Errors.MoleculerClientError("Sign in to vote", 401, "NOT_SIGNED_IN");
 
-        const result = await this.db.transaction(async (tx) => {
+        const result = await this.outbox.transaction(async (tx) => {
           // Lock the comment, so that votes sent at the same time are counted one after the other
           const thisComment = eq(comments.id, id);
           const [comment] = await tx.select({ score: comments.score }).from(comments).where(thisComment).for("update");
@@ -236,7 +235,6 @@ const CommentsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
           await saveCommentChanged(tx, updated!);
           return { id, score, vote };
         });
-        this.outboxWake.abort();
         return result;
       },
     },

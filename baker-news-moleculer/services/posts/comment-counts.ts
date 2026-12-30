@@ -2,6 +2,7 @@ import { and, asc, eq, gt, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
 import type { Database } from "../../db/index.ts";
+import type { Outbox } from "../../db/outbox.ts";
 import { call } from "../actions.ts";
 import { savePostChanged } from "./post-list.ts";
 import { commentCountProgress, posts, postsHandledMessages } from "./schema.ts";
@@ -30,14 +31,14 @@ async function getCommentIds(broker: ServiceBroker, postId: number) {
  * the messages of all counted comments as handled. The other way round, a message can be handled while this runs. The
  * count then differs from the one read at the start, and this changes nothing. A later check tries again.
  */
-async function correctCommentCount(db: Database, broker: ServiceBroker, postId: number) {
+async function correctCommentCount(db: Database, outbox: Outbox, broker: ServiceBroker, postId: number) {
   // Before the comments, so that every message handled up to now belongs to one of them
   const [post] = await db.select({ count: posts.commentCount }).from(posts).where(eq(posts.id, postId));
   const ids = await getCommentIds(broker, postId);
   if (!post || post.count === ids.length) return;
 
   try {
-    await db.transaction(async (tx) => {
+    await outbox.transaction(async (tx) => {
       // First the messages, then the post, as in handleOnce. In the other order, the two could wait for each other.
       for (let start = 0; start < ids.length; start += IDS_PER_INSERT) {
         const messages = ids
@@ -61,7 +62,7 @@ async function correctCommentCount(db: Database, broker: ServiceBroker, postId: 
 }
 
 /** Checks the posts after the ones that the last check ended with. Starts again from the first post after the last. */
-async function checkNextPosts(db: Database, broker: ServiceBroker, signal?: AbortSignal) {
+async function checkNextPosts(db: Database, outbox: Outbox, broker: ServiceBroker, signal?: AbortSignal) {
   const [progress] = await db.select().from(commentCountProgress);
   const batch = await db
     .select({ id: posts.id, count: posts.commentCount })
@@ -81,7 +82,7 @@ async function checkNextPosts(db: Database, broker: ServiceBroker, signal?: Abor
       checked++;
       if (count === (countsById.get(id) ?? 0)) continue;
       try {
-        const change = await correctCommentCount(db, broker, id);
+        const change = await correctCommentCount(db, outbox, broker, id);
         if (!change) continue;
         corrected++;
         broker.logger.info(`Corrected the comment count of post ${id} from ${change.from} to ${change.to}`);
@@ -108,7 +109,7 @@ async function checkNextPosts(db: Database, broker: ServiceBroker, signal?: Abor
  * Compares the comment counts of the next 500 posts with the comments service, and corrects the wrong ones. Returns
  * undefined if another process is already doing this. Stops early if `signal` is aborted.
  */
-export async function correctCommentCounts(db: Database, broker: ServiceBroker, signal?: AbortSignal) {
+export async function correctCommentCounts(db: Database, outbox: Outbox, broker: ServiceBroker, signal?: AbortSignal) {
   // The lock belongs to one connection, and PostgreSQL releases it if that connection is lost
   const client = await db.$client.connect();
   // Without a listener, losing the connection would crash the process. The corrections are safe without the lock too.
@@ -117,7 +118,7 @@ export async function correctCommentCounts(db: Database, broker: ServiceBroker, 
     const { rows } = await client.query<{ locked: boolean }>("select pg_try_advisory_lock($1) as locked", [LOCK_ID]);
     if (!rows[0]?.locked) return;
     try {
-      return await checkNextPosts(db, broker, signal);
+      return await checkNextPosts(db, outbox, broker, signal);
     } finally {
       await client.query("select pg_advisory_unlock($1)", [LOCK_ID]).catch(() => {}); // fails if the connection is lost
     }

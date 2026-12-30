@@ -39,9 +39,20 @@ that is already in the table.
 ## Sending stored messages
 
 A service could save data and then crash before it sends the message about it. To prevent that, a service saves its
-messages in its own `outbox` table, in the same transaction as the data. `OutboxMixin` in [db/outbox.ts](../db/outbox.ts)
-checks the table every second, or earlier after `outboxWake.abort()`, sends the messages and removes each one once NATS has stored it. If NATS is down, or no
-service has listened to the channel yet, the messages wait in the table.
+messages in its own `outbox` table, in the same transaction as the data. This is known as the transactional outbox pattern.
+
+```ts
+await this.outbox.transaction(async (tx) => {
+  const [user] = await tx.insert(users).values(values).returning();
+  await saveMessages(tx, usersOutbox, "users.created", [user]);
+});
+```
+
+`OutboxMixin` in [db/outbox.ts](../db/outbox.ts) provides `this.outbox`. It sends the messages right after the
+transaction, and removes each one once NATS has stored it. TypeScript refuses `saveMessages` in any other transaction.
+
+The mixin also checks the table every second, for messages that are still there, for example after a crash. If NATS is
+down, or no service has listened to the channel yet, the messages wait in the table.
 
 ## Post list
 
@@ -60,10 +71,9 @@ Messages bring each change from one to the other:
 
 A repeated or late message does no harm, because the service ignores a version that is older than the one in the list.
 
-The list is normally up to date within a few milliseconds. The `posts` and `comments`
-services send their messages at once, and don't wait for the next regular look at their outbox. After you submit a post, the web
-app also waits until the post is in the list, for up to a second, so that you find it there. `posts.get` reads the tables for writing, so
-the page of a post is always up to date. That matters because it opens right after someone submits the post.
+The list is normally up to date within a few milliseconds. After you submit a post, the web app also
+waits until the post is in the list, for up to a second, so that you find it there. `posts.get` reads the tables for
+writing, so the page of a post is always up to date. That matters because it opens right after someone submits the post.
 
 If the list is ever wrong, for example after you changed the database by hand, run `call posts.rebuildList` in the REPL.
 It writes every post to the list again and removes the ones that no longer exist, also while the app is in use.
@@ -115,7 +125,7 @@ another service's data, stored for one purpose. Showing posts then needs no call
 2. The message goes through the channel to the `posts` service, which saves the name, also in the [post list](#post-list).
 
 If the `posts` service is down, the message waits, and the service catches up when it runs again. Until the name arrives,
-which normally takes about a second, the post list shows "unknown user".
+which normally takes a few milliseconds, the post list shows "unknown user".
 
 The `comments` service has a copy too, in `comments.authors`, which works the same way and also fills the
 [comment list](#comment-list).
