@@ -85,10 +85,14 @@ The services find each other through NATS, so you can run each one in its own te
 
 ```sh
 pnpm run runner services/users/users.service.ts
+pnpm run runner services/users/users--worker.service.ts
 pnpm run runner services/posts/posts.service.ts
 pnpm run runner services/comments/comments.service.ts
 pnpm run dev:web
 ```
+
+The `users` service has a [worker](docs/messages.md#workers) for its work in the background. Start both, or new usernames
+don't reach the other services.
 
 ### Run the production build
 
@@ -147,3 +151,4 @@ mise run db:migrate  # apply it
    `handledMessagesTable` and handle them with `handleOnce`.
 7. If it stores data, define its tables in `services/<name>/schema.ts` and add `DatabaseMixin`
    from [db/mixin.ts](db/mixin.ts), which provides `this.db`.
+8. To move its work in the background to a service of its own, add a [worker](docs/messages.md#workers).

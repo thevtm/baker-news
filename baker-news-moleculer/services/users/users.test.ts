@@ -64,7 +64,7 @@ test("saves one message for each new account", async () => {
   await database.db.delete(usersOutbox);
   const grace = await signIn("grace");
   await signIn("Grace");
-  // These services run without NATS, so the message stays in the outbox
+  // The worker, which sends the messages, doesn't run here, so the message stays in the outbox
   const messages = await database.db.select().from(usersOutbox);
   assert.deepEqual(
     messages.map(({ channel, payload }) => ({ channel, payload })),

@@ -16,6 +16,7 @@ import { commentAuthors, comments as commentsTable, commentsOutbox } from "../se
 import PostsService from "../services/posts/posts.service.ts";
 import { authors, posts as postsTable, postsHandledMessages } from "../services/posts/schema.ts";
 import { usersOutbox } from "../services/users/schema.ts";
+import UsersWorkerService from "../services/users/users--worker.service.ts";
 import UsersService from "../services/users/users.service.ts";
 import { isCommentListCurrent, isPostListCurrent, startNode } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
@@ -28,7 +29,12 @@ const TIME_LIMIT = 60_000 + STEPS * 200;
 
 let nextMarkerId = 2 ** 31 - 1; // for messages that mark the end of the others, and belong to no user or post
 
-const services = { users: UsersService, posts: PostsService, comments: CommentsService };
+const services = {
+  users: UsersService,
+  "users--worker": UsersWorkerService,
+  posts: PostsService,
+  comments: CommentsService,
+};
 type ServiceName = keyof typeof services;
 const serviceNames = Object.keys(services) as ServiceName[];
 

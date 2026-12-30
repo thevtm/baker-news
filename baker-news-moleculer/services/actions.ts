@@ -76,6 +76,8 @@ export interface Actions {
 export interface Events {
   /** A vote changed the score of a post. */
   "posts.scoreChanged": PostScore;
+  /** The users service may have saved messages in its outbox. Tells its worker to send them now. */
+  "users.messagesSaved": object;
 }
 
 /** The data of every message that this project stores in a channel. Save them with `saveMessages`. */

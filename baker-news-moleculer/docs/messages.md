@@ -54,6 +54,27 @@ transaction, and removes each one once NATS has stored it. TypeScript refuses `s
 The mixin also checks the table every second, for messages that are still there, for example after a crash. If NATS is
 down, or no service has listened to the channel yet, the messages wait in the table.
 
+## Workers
+
+A service can be split in two: one answers requests, and a worker does the work in the background. They share a folder and
+their tables, so together they still count as one service. The worker has the same name with `--worker` at the end. Only
+the `users` service is split so far:
+
+- [`users`](../services/users/users.service.ts) saves accounts and the messages about them.
+- [`users--worker`](../services/users/users--worker.service.ts) sends these messages.
+
+`mise run dev` runs both in one process. They also work in [separate processes](../README.md#run-services-in-separate-processes),
+also with several of each. A slow or stopped worker then doesn't affect signing in.
+
+Instead of `OutboxMixin`, the service uses `OutboxWriterMixin` and the worker uses `OutboxSenderMixin`:
+
+1. `users` saves an account and its message, and sends the event `users.messagesSaved`.
+2. The event wakes the worker, which sends the message right away. In separate processes the event goes through NATS.
+3. Events are not stored, so the worker can miss one, for example in the first second after it starts. It then finds the
+   message with its check every second.
+
+If the worker is down, people can still sign in. The messages wait in the outbox until the worker runs again.
+
 ## Post list
 
 The `posts` service has two sets of tables, one to write and one to read. This split is called CQRS (command query
@@ -122,6 +143,7 @@ The `posts` service keeps its own copy of every username, in the table `posts.au
 another service's data, stored for one purpose. Showing posts then needs no call to the `users` service.
 
 1. When someone signs in for the first time, the `users` service saves the account and a `users.created` message.
+   Its [worker](#workers) sends the message.
 2. The message goes through the channel to the `posts` service, which saves the name, also in the [post list](#post-list).
 
 If the `posts` service is down, the message waits, and the service catches up when it runs again. Until the name arrives,

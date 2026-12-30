@@ -3,7 +3,7 @@ import { integer, pgSchema, timestamp, uniqueIndex, varchar } from "drizzle-orm/
 
 import { outboxTable } from "../../db/outbox.ts";
 
-/** Tables of the users service. Other services must call its actions instead of reading these. */
+/** Tables of the users service and its worker. Other services must call its actions instead of reading these. */
 export const usersSchema = pgSchema("users");
 
 export const userRoles = usersSchema.enum("user_roles", ["guest", "user", "admin"]);

@@ -13,6 +13,7 @@ import { commentAuthors, commentList, comments, commentsOutbox, commentVotes } f
 import PostsService from "../services/posts/posts.service.ts";
 import { authors, postList, posts, postsHandledMessages, postsOutbox, postVotes } from "../services/posts/schema.ts";
 import { users, usersOutbox } from "../services/users/schema.ts";
+import UsersWorkerService from "../services/users/users--worker.service.ts";
 import UsersService from "../services/users/users.service.ts";
 import { addPost, isPostListCurrent, startNode } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
@@ -72,6 +73,7 @@ async function until(check: () => Promise<boolean>) {
 
 test("the posts service learns the name of a new user", { timeout: 15_000 }, async () => {
   await start(PostsService);
+  await start(UsersWorkerService);
   const alice = await signIn(await start(UsersService), "alice");
   await until(async () => (await knownAuthors()).length === 1);
   assert.deepEqual(await knownAuthors(), [alice]);
@@ -81,13 +83,15 @@ test("the posts service learns the name of a new user", { timeout: 15_000 }, asy
 test("the posts service catches up after being down", { timeout: 15_000 }, async () => {
   const postsBroker = await start(PostsService);
   const usersBroker = await start(UsersService);
+  const workerBroker = await start(UsersWorkerService);
   await stop(postsBroker);
 
   const alice = await signIn(usersBroker, "alice");
   const bob = await signIn(usersBroker, "bob");
-  // NATS has stored the messages, so the users service can stop too
+  // NATS has stored the messages, so the users service and its worker can stop too
   await until(async () => (await waitingMessages()) === 0);
   await stop(usersBroker);
+  await stop(workerBroker);
   assert.deepEqual(await knownAuthors(), []);
 
   await start(PostsService);
@@ -97,12 +101,39 @@ test("the posts service catches up after being down", { timeout: 15_000 }, async
 
 test("a message that can't be sent waits in the outbox", { timeout: 20_000 }, async () => {
   // NATS refuses messages for a channel until a service has listened to it once
+  await start(UsersWorkerService);
   const usersBroker = await start(UsersService);
   const alice = await signIn(usersBroker, "alice");
   await setTimeout(1_500); // longer than the time between two checks of the outbox
   assert.equal(await waitingMessages(), 1);
 
   await start(PostsService);
+  await until(async () => (await knownAuthors()).length === 1);
+  assert.deepEqual(await knownAuthors(), [alice]);
+});
+
+test("a worker in another process sends new messages at once", { timeout: 15_000 }, async () => {
+  await start(PostsService);
+  await start(UsersWorkerService);
+  const usersBroker = await start(UsersService);
+  // An event only reaches a node that this one already knows
+  await usersBroker.waitForServices("users--worker", 5_000);
+
+  const startTime = Date.now();
+  for (let i = 1; i <= 5; i++) {
+    await signIn(usersBroker, `user-${i}`);
+    while ((await waitingMessages()) > 0) await setTimeout(5);
+  }
+  assert.ok(Date.now() - startTime < 2_500, "This takes about 5 seconds if each message waits for the next look");
+});
+
+test("people can sign in while the worker is down, and it sends the messages later", { timeout: 15_000 }, async () => {
+  await start(PostsService);
+  const alice = await signIn(await start(UsersService), "alice");
+  await setTimeout(1_500); // longer than the time between two checks of the outbox
+  assert.equal(await waitingMessages(), 1);
+
+  await start(UsersWorkerService);
   await until(async () => (await knownAuthors()).length === 1);
   assert.deepEqual(await knownAuthors(), [alice]);
 });
@@ -122,6 +153,7 @@ test("a repeated message changes nothing", { timeout: 15_000 }, async () => {
 
 test("a service that is added later learns the names that others already know", { timeout: 15_000 }, async () => {
   await start(PostsService);
+  await start(UsersWorkerService);
   const alice = await signIn(await start(UsersService), "alice");
   await until(async () => (await knownAuthors()).length === 1);
 
@@ -165,6 +197,7 @@ test("the posts service counts the replies that were sent while it was down", { 
 test("the post list shows new posts, votes, comments and names", { timeout: 15_000 }, async () => {
   const postsBroker = await start(PostsService);
   const usersBroker = await start(UsersService);
+  await start(UsersWorkerService);
   const commentsBroker = await start(CommentsService);
   await commentsBroker.waitForServices("posts", 5_000);
 
@@ -185,6 +218,7 @@ test("the post list shows new posts, votes, comments and names", { timeout: 15_0
 test("the comment list shows new comments, replies, votes and names", { timeout: 15_000 }, async () => {
   const postsBroker = await start(PostsService);
   const usersBroker = await start(UsersService);
+  await start(UsersWorkerService);
   const broker = await start(CommentsService);
   const postId = await addPost(database.db);
   await broker.waitForServices("posts", 5_000);

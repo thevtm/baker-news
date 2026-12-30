@@ -2,7 +2,7 @@ import { setTimeout } from "node:timers/promises";
 
 import { asc, eq } from "drizzle-orm";
 import { integer, jsonb, type PgSchema, timestamp, varchar } from "drizzle-orm/pg-core";
-import type { ServiceSchema } from "moleculer";
+import type { ServiceBroker, ServiceSchema } from "moleculer";
 
 import type { Messages } from "../services/actions.ts";
 import type { Transaction } from "./index.ts";
@@ -35,7 +35,7 @@ export type Outbox = {
   transaction<Result>(work: (tx: OutboxTransaction) => Promise<Result>): Promise<Result>;
 };
 
-/** Saves messages for a channel, in the transaction that saves the data. `OutboxMixin` sends them afterwards. */
+/** Saves messages for a channel, in the transaction that saves the data. The sender of the outbox sends them afterwards. */
 export async function saveMessages<Name extends keyof Messages>(
   tx: OutboxTransaction,
   outbox: OutboxTable,
@@ -45,22 +45,71 @@ export async function saveMessages<Name extends keyof Messages>(
   if (payloads.length > 0) await tx.insert(outbox).values(payloads.map((payload) => ({ channel, payload })));
 }
 
-/** For the type of a service that uses `OutboxMixin`. */
-export type OutboxVars = DatabaseVars & {
-  outbox: Outbox;
-  /** Ends the wait before the next look at the outbox. `outbox.transaction` uses it, so a service doesn't need to. */
+/** For the type of a service that uses `OutboxMixin` or `OutboxWriterMixin`. */
+export type OutboxVars = DatabaseVars & { outbox: Outbox };
+
+type SenderVars = DatabaseVars & {
+  /** Ends the wait before the next look at the outbox. */
   outboxWake: AbortController;
   outboxStop: AbortController;
   outboxDone: Promise<void>;
 };
+/** For the type of a service that uses `OutboxSenderMixin`. */
+export type OutboxSenderMethods = {
+  /** Looks at the outbox now, instead of at the next regular check. */
+  wakeOutbox(): void;
+};
+type SenderMethods = OutboxSenderMethods & { sendNextMessage(): Promise<boolean> };
 
 /**
  * Gives a service a database connection pool as `this.db`, and `this.outbox` to save data together with messages. Sends
- * the messages to their channels, oldest first. A message stays in the outbox until NATS has stored it, so a crash can
- * send it twice but can't lose it.
+ * the messages too, as `OutboxSenderMixin` does.
  */
 export function OutboxMixin(outbox: OutboxTable) {
-  const mixin: Partial<ServiceSchema<object, { sendNextMessage(): Promise<boolean> }, OutboxVars>> = {
+  const mixin: Partial<ServiceSchema<object, SenderMethods, OutboxVars & SenderVars>> = {
+    mixins: [OutboxSenderMixin(outbox)],
+
+    created() {
+      this.outbox = createOutbox(this, () => this.wakeOutbox());
+    },
+  };
+  return mixin as Partial<ServiceSchema>;
+}
+
+/**
+ * Like `OutboxMixin`, but leaves the sending to a worker service that uses `OutboxSenderMixin`. `wakeWorker` runs after
+ * each transaction and tells the worker to look at the outbox. If that fails, the worker finds the messages by itself.
+ */
+export function OutboxWriterMixin(wakeWorker: (broker: ServiceBroker) => Promise<unknown>) {
+  const mixin: Partial<ServiceSchema<object, object, OutboxVars>> = {
+    mixins: [DatabaseMixin],
+
+    created() {
+      this.outbox = createOutbox(this, () => {
+        // The data is saved, so the caller must not wait for this or get its error
+        wakeWorker(this.broker).catch((error) => this.logger.warn("Could not wake the worker:", error.message));
+      });
+    },
+  };
+  return mixin as Partial<ServiceSchema>;
+}
+
+function createOutbox(service: DatabaseVars, afterCommit: () => void): Outbox {
+  return {
+    transaction: async (work) => {
+      const result = await service.db.transaction((tx) => work(tx as OutboxTransaction));
+      afterCommit();
+      return result;
+    },
+  };
+}
+
+/**
+ * Sends the messages of an outbox to their channels, oldest first. A message stays in the outbox until NATS has stored
+ * it, so a crash can send it twice but can't lose it.
+ */
+export function OutboxSenderMixin(outbox: OutboxTable) {
+  const mixin: Partial<ServiceSchema<object, SenderMethods, SenderVars>> = {
     // Listed here and not in the service, because this mixin has to stop before the pool closes
     mixins: [DatabaseMixin],
 
@@ -76,17 +125,14 @@ export function OutboxMixin(outbox: OutboxTable) {
           return true;
         });
       },
+
+      wakeOutbox() {
+        this.outboxWake.abort();
+      },
     },
 
     created() {
       this.outboxWake = new AbortController();
-      this.outbox = {
-        transaction: async (work) => {
-          const result = await this.db.transaction((tx) => work(tx as OutboxTransaction));
-          this.outboxWake.abort();
-          return result;
-        },
-      };
     },
 
     started() {

@@ -2,16 +2,16 @@ import { inArray, sql } from "drizzle-orm";
 import type { ServiceSchema } from "moleculer";
 
 import type { DatabaseSettings } from "../../db/mixin.ts";
-import { OutboxMixin, type OutboxVars, saveMessages } from "../../db/outbox.ts";
-import type { ActionContext, ActionResult } from "../actions.ts";
+import { type OutboxVars, OutboxWriterMixin, saveMessages } from "../../db/outbox.ts";
+import { type ActionContext, type ActionResult, broadcast } from "../actions.ts";
 import { users, usersOutbox } from "./schema.ts";
 
 const publicColumns = { id: users.id, username: users.username };
 
-/** User accounts. */
+/** User accounts. Answers requests, and leaves the work in the background to the `users--worker` service. */
 const UsersService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
   name: "users",
-  mixins: [OutboxMixin(usersOutbox)],
+  mixins: [OutboxWriterMixin((broker) => broadcast(broker, "users.messagesSaved", {}))],
 
   actions: {
     /** Finds a user by name, or creates the account if the name is new. There are no passwords. */

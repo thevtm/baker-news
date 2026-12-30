@@ -8,6 +8,7 @@ import type { Page } from "@playwright/test";
 import { createChannels, natsUrl } from "../../moleculer.config.ts";
 import CommentsService from "../../services/comments/comments.service.ts";
 import PostsService from "../../services/posts/posts.service.ts";
+import UsersWorkerService from "../../services/users/users--worker.service.ts";
 import UsersService from "../../services/users/users.service.ts";
 import { startBrokerWith } from "./broker.ts";
 import { createTestDatabase } from "./database.ts";
@@ -37,7 +38,8 @@ export async function startWebApp([command, ...args] = productionServer) {
   const database = await createTestDatabase();
   const transporter = { type: "NATS", options: { url: natsUrl } } as const;
   const options = { namespace, transporter, middlewares: [createChannels()] };
-  const services = await startBrokerWith(options, database.url, PostsService, UsersService, CommentsService);
+  const all = [PostsService, UsersService, UsersWorkerService, CommentsService];
+  const services = await startBrokerWith(options, database.url, ...all);
 
   const port = await findFreePort();
   const url = `http://localhost:${port}`;
