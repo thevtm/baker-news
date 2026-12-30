@@ -1,7 +1,7 @@
 import { createFileRoute, getRouteApi, Link, notFound, useRouter } from "@tanstack/solid-router";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import type { Comment } from "#services/actions.ts";
+import type { Comment } from "#services/comments/index.ts";
 import { CommentForm, hasText } from "#web/components/comment-form.tsx";
 import { CommentItem } from "#web/components/comment-item.tsx";
 import { createLiveUpdates } from "#web/components/live-updates.ts";

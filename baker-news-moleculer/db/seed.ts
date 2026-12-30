@@ -2,11 +2,12 @@ import { faker } from "@faker-js/faker";
 import { ServiceBroker } from "moleculer";
 
 import config from "#moleculer.config.ts";
-import { call, type User } from "#services/actions.ts";
+import { call } from "#services/actions.ts";
 import CommentsWorkerService from "#services/comments/comments--worker.service.ts";
 import CommentsService from "#services/comments/comments.service.ts";
 import PostsWorkerService from "#services/posts/posts--worker.service.ts";
 import PostsService from "#services/posts/posts.service.ts";
+import type { User } from "#services/users/index.ts";
 import UsersWorkerService from "#services/users/users--worker.service.ts";
 import UsersService from "#services/users/users.service.ts";
 

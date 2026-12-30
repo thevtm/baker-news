@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/solid-router";
 import { createMemo, createSignal, Show } from "solid-js";
 
-import type { Post, PostScore, Vote } from "#services/actions.ts";
+import type { Post, PostScore } from "#services/posts/index.ts";
+import type { Vote } from "#services/vote.ts";
 import { vote } from "#web/server/functions.ts";
 
 import { newestScore } from "./live-updates.ts";

@@ -20,5 +20,29 @@
       "error",
       { "allowForKnownSafeCalls": [{ "from": "package", "package": "node:test", "name": ["test", "describe", "it"] }] }
     ]
-  }
+  },
+  "overrides": [
+    {
+      // Tests may look inside a service, and db/seed.ts runs all of them
+      "files": ["{db,lab,messages,services,web}/**/*.{ts,tsx}"],
+      "excludeFiles": ["**/*.test.ts", "db/seed.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^\\.\\.(/|$)",
+                "message": "Use a name that starts with #. They are in `imports` in package.json."
+              },
+              {
+                "group": ["\\#services/*/**", "baker-news-moleculer/services/*/**", "!\\#services/*/index.ts"],
+                "message": "Import from the index.ts of that service. Its other files are private."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

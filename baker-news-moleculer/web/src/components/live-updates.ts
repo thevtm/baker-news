@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createStore } from "solid-js";
 
-import type { Post, PostScore } from "#services/actions.ts";
+import type { Post, PostScore } from "#services/posts/index.ts";
 
 /** Returns the newest of two scores of the same post. */
 export function newestScore(score: PostScore, other: PostScore | undefined) {

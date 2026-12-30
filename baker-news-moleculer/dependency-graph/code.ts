@@ -118,19 +118,25 @@ type FileContent = ReturnType<typeof readFile>;
 /** The functions that say which address a file handles: of TanStack Router, and of the server of Vite. */
 const ADDRESS_HANDLERS = ["createFileRoute", "use"];
 
-const DEFINITIONS = "services/actions.ts";
+const isContract = (path: string) => /^services\/[^/]+\/contract\.ts$/.test(path);
 
-/** Reads the names of all actions, events and stored messages from the interfaces that define them. */
-function readNames(code: string) {
+/**
+ * Reads the names of all actions, events and stored messages from the contracts of the services. The interfaces there
+ * have names such as `PostsActions`.
+ */
+function readNames(contracts: { path: string; code: string }[]) {
   const names = { Actions: new Set<string>(), Events: new Set<string>(), Messages: new Set<string>() };
-  walk(parse(DEFINITIONS, code), (node) => {
-    if (node.type !== "TSInterfaceDeclaration") return;
-    const group = names[nameOf(node.id) as keyof typeof names];
-    for (const { key } of (node.body as { body: Node[] }).body) {
-      const name = nameOf(key);
-      if (group && name) group.add(name);
-    }
-  });
+  for (const { path, code } of contracts) {
+    walk(parse(path, code), (node) => {
+      if (node.type !== "TSInterfaceDeclaration") return;
+      const group = /(Actions|Events|Messages)$/.exec(nameOf(node.id) ?? "")?.[1] as keyof typeof names | undefined;
+      if (!group) return;
+      for (const { key } of (node.body as { body: Node[] }).body) {
+        const name = nameOf(key);
+        if (name) names[group].add(name);
+      }
+    });
+  }
   return names;
 }
 
@@ -177,7 +183,7 @@ export function readGraph(cwd: string): Graph {
   const code = new Map<string, FileContent>(
     files.filter((path) => !path.endsWith(".css")).map((path) => [path, readFile(path, read(path))]),
   );
-  const names = known.has(DEFINITIONS) ? readNames(read(DEFINITIONS)) : undefined;
+  const names = readNames(files.filter(isContract).map((path) => ({ path, code: read(path) })));
 
   const links = new Map<string, Link>();
   const problems = new Set<string>();
@@ -211,9 +217,9 @@ export function readGraph(cwd: string): Graph {
     if (isTest(from)) continue; // tests call almost everything
     for (const { callee, text } of args) {
       // An action can also pass through another function first, so any call with its name counts
-      if (names?.Actions.has(text)) addHandled(from, "call", text);
-      if (callee === "broadcast" && names?.Events.has(text)) addHandled(from, "event", text);
-      if (callee === "saveMessages" && names?.Messages.has(text)) addHandled(from, "stored message", text);
+      if (names.Actions.has(text)) addHandled(from, "call", text);
+      if (callee === "broadcast" && names.Events.has(text)) addHandled(from, "event", text);
+      if (callee === "saveMessages" && names.Messages.has(text)) addHandled(from, "stored message", text);
     }
     for (const address of requests) {
       const handlers = [...code].filter(

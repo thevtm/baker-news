@@ -5,8 +5,9 @@ import { Errors, type ServiceSchema } from "moleculer";
 
 import type { DatabaseSettings } from "#db/mixin.ts";
 import { type OutboxVars, OutboxWriterMixin } from "#db/outbox.ts";
-import { type ActionContext, type ActionResult, broadcast, type Meta, type Post } from "#services/actions.ts";
+import { type ActionContext, type ActionResult, broadcast, type Meta } from "#services/actions.ts";
 
+import type { Post } from "./contract.ts";
 import { rebuildPostList, savePostChanged } from "./post-list.ts";
 import { authors, postList, posts, postVotes } from "./schema.ts";
 

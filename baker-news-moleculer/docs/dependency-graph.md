@@ -22,7 +22,8 @@ change could affect.
 
 The task finds the pink links like this:
 
-1. It reads the names from `Actions`, `Events` and `Messages` in [services/actions.ts](../services/actions.ts).
+1. It reads the names from the `contract.ts` of each service, from the interfaces with names that end in `Actions`,
+   `Events` or `Messages`, such as `PostsActions` in [services/posts/contract.ts](../services/posts/contract.ts).
 2. For an action, it looks for its name as an argument of any function. For an event or a message, it looks for the
    `broadcast` and `saveMessages` helpers.
 3. It connects them to the service that has an action, an event or a channel with that name.

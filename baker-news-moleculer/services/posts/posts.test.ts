@@ -4,10 +4,12 @@ import { after, before, beforeEach, test } from "node:test";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
 
-import { call, type EventContext, type Messages, type PostScore, type Vote } from "#services/actions.ts";
+import { call, type EventContext, type Messages } from "#services/actions.ts";
+import type { Vote } from "#services/vote.ts";
 import { addPost, startBroker } from "#test/helpers/broker.ts";
 import { createTestDatabase } from "#test/helpers/database.ts";
 
+import type { PostScore } from "./contract.ts";
 import { updatePostList } from "./post-list.ts";
 import PostsService from "./posts.service.ts";
 import { authors, postList, posts, postsOutbox, postVotes } from "./schema.ts";

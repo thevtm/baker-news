@@ -242,14 +242,17 @@ declare const data: PageData;
   element("files").innerHTML = data.files.map((path) => `<option value="${escape(path)}">`).join("");
 
   const serviceOf = (path: string) => /^services\/([^/]+)\//.exec(path)?.[1];
+  // Its index.ts is the one file of a service that others may import
   const crossing = data.links.filter((link) => {
     const [from, to] = [serviceOf(link.from), serviceOf(link.to)];
-    return isImport(link) && !isTest(link.from) && from && to && from !== to;
+    return (
+      isImport(link) && !isTest(link.from) && from && to && from !== to && !/^services\/[^/]+\/index\.ts$/.test(link.to)
+    );
   });
   element("finding").textContent =
     crossing.length === 0
-      ? "No service imports another service"
-      : `${count(crossing.length, "import")} from one service to another`;
+      ? "No service imports private files of another"
+      : `${count(crossing.length, "import")} of private files of another service`;
   element("run-links").innerHTML = data.links
     .filter((link) => !isImport(link))
     .map(

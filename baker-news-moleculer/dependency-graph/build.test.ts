@@ -34,10 +34,9 @@ const linksOf = (cwd: string) =>
     .toSorted();
 
 const services = {
-  "services/actions.ts": `
-    export interface Actions { "posts.list": object; "posts.get": object; "users.get": object }
-    export interface Events { "posts.changed": object }
-    export interface Messages { "users.created": object }
+  "services/posts/contract.ts": `
+    export interface PostsActions { "posts.list": object; "posts.get": object }
+    export interface PostsEvents { "posts.changed": object }
   `,
   "services/posts/posts.service.ts": `
     export default {
@@ -45,6 +44,10 @@ const services = {
       channels: { async "users.created"() {} },
       actions: { list: { handler() { broadcast(ctx, "posts.changed", {}) } }, async get() {} },
     };
+  `,
+  "services/users/contract.ts": `
+    export interface UsersActions { "users.get": object }
+    export interface UsersMessages { "users.created": object }
   `,
   "services/users/users.service.ts": `
     const service: ServiceSchema = { name: "users", actions: { get: {} } };
@@ -148,7 +151,7 @@ test("finds the file that handles an address", async (t) => {
 
 test("reports what it can't connect", async (t) => {
   const cwd = await createRepository(t, {
-    "services/actions.ts": 'export interface Actions { "posts.list": object }',
+    "services/posts/contract.ts": 'export interface PostsActions { "posts.list": object }',
     "a.ts": 'import "./missing.ts"; call(broker, "posts.list", {}); fetch("/nowhere");',
   });
   assert.deepEqual(readGraph(cwd).problems, [
@@ -166,6 +169,8 @@ test("says which file has a syntax error", async (t) => {
 test("the page shows the links of the file that you click", async (t) => {
   const cwd = await createRepository(t, {
     ...services,
+    "services/users/index.ts": 'export type * from "./contract.ts";',
+    "services/posts/names.ts": 'import type { User } from "../users/index.ts";',
     "new-folder/</script>.ts": 'import { list } from "../../services/posts/posts.service.ts";',
     "test/posts.test.ts": 'import posts from "../services/posts/posts.service.ts";',
   });
@@ -183,8 +188,8 @@ test("the page shows the links of the file that you click", async (t) => {
   await page.goto(`file://${path}`);
   const details = page.locator("#details");
 
-  assert.equal(await page.locator("h1").textContent(), "No service imports another service");
-  assert.equal(await page.locator(".file").count(), 4);
+  assert.equal(await page.locator("h1").textContent(), "No service imports private files of another");
+  assert.equal(await page.locator(".file").count(), 7);
   await page.getByRole("button", { name: "services/posts/posts.service.ts" }).first().click();
   assert.equal(await page.locator(".link.on").count(), 2);
   assert.match((await details.textContent())!, /Imported by 1 file and 1 test file/);
@@ -194,7 +199,7 @@ test("the page shows the links of the file that you click", async (t) => {
   );
 
   await page.getByLabel("Tests").check();
-  assert.equal(await page.locator(".file").count(), 5);
+  assert.equal(await page.locator(".file").count(), 8);
   assert.equal(await page.locator(".link.on").count(), 3);
 
   await page.getByLabel("Find a file").fill("users.serv");
