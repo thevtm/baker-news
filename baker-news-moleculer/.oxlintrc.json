@@ -11,6 +11,10 @@
           {
             "regex": "^\\.\\.(/|$)",
             "message": "Use a name that starts with #. They are in `imports` in package.json."
+          },
+          {
+            "regex": "^#services/(.*/)?[^./]+/?$",
+            "message": "Write the whole file name, such as #services/posts/index.ts. Node needs it."
           }
         ]
       }
@@ -34,6 +38,10 @@
               {
                 "regex": "^\\.\\.(/|$)",
                 "message": "Use a name that starts with #. They are in `imports` in package.json."
+              },
+              {
+                "regex": "^#services/(.*/)?[^./]+/?$",
+                "message": "Write the whole file name, such as #services/posts/index.ts. Node needs it."
               },
               {
                 "group": ["\\#services/*/**", "baker-news-moleculer/services/*/**", "!\\#services/*/index.ts"],
