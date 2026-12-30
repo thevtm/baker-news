@@ -1,7 +1,7 @@
 import { integer, type PgSchema, primaryKey, timestamp, varchar } from "drizzle-orm/pg-core";
 
 import type { Messages } from "../services/actions.ts";
-import type { Database } from "./index.ts";
+import type { Transaction } from "./index.ts";
 
 /** Defines a table for the messages that a service has handled. Each service that uses `handleOnce` needs its own. */
 export function handledMessagesTable(schema: PgSchema) {
@@ -17,21 +17,20 @@ export function handledMessagesTable(schema: PgSchema) {
 }
 
 type HandledMessagesTable = ReturnType<typeof handledMessagesTable>;
-type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 /**
  * Handles a message, or does nothing if it was handled before. Only needed if a repeat would do harm, such as counting
  * something twice. Make every change with the transaction that `handle` receives, so that the changes and the record of
- * the message are saved together or not at all.
+ * the message are saved together or not at all. To save messages too, pass `this.outbox` as `db`.
  *
  * `messageId` must be different for each message in the channel, and the same when a message is repeated.
  */
-export async function handleOnce(
-  db: Database,
+export async function handleOnce<Tx extends Transaction>(
+  db: { transaction(work: (tx: Tx) => Promise<void>): Promise<void> },
   handledMessages: HandledMessagesTable,
   channel: keyof Messages,
   messageId: number,
-  handle: (tx: Transaction) => Promise<void>,
+  handle: (tx: Tx) => Promise<void>,
 ) {
   await db.transaction(async (tx) => {
     // If the same message is being handled at this moment, this waits until that is done

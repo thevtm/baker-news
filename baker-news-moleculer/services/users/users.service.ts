@@ -1,15 +1,15 @@
 import { inArray, sql } from "drizzle-orm";
 import type { ServiceSchema } from "moleculer";
 
-import type { DatabaseSettings, DatabaseVars } from "../../db/mixin.ts";
-import { OutboxMixin, saveMessages } from "../../db/outbox.ts";
+import type { DatabaseSettings } from "../../db/mixin.ts";
+import { OutboxMixin, type OutboxVars, saveMessages } from "../../db/outbox.ts";
 import type { ActionContext, ActionResult } from "../actions.ts";
 import { users, usersOutbox } from "./schema.ts";
 
 const publicColumns = { id: users.id, username: users.username };
 
 /** User accounts. */
-const UsersService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
+const UsersService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
   name: "users",
   mixins: [OutboxMixin(usersOutbox)],
 
@@ -28,7 +28,7 @@ const UsersService: ServiceSchema<DatabaseSettings, object, DatabaseVars> = {
           return user;
         };
         const create = () =>
-          this.db.transaction(async (tx) => {
+          this.outbox.transaction(async (tx) => {
             const values = { username, role: "user" } as const;
             const created = await tx.insert(users).values(values).onConflictDoNothing().returning(publicColumns);
             await saveMessages(tx, usersOutbox, "users.created", created);

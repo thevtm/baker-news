@@ -29,7 +29,7 @@ Without mise, use Node 24 and pnpm 12, start PostgreSQL and NATS with `docker co
   messages fill.
 - Declare every action, event and message in `services/actions.ts`, and use the `call`, `broadcast` and `saveMessages`
   helpers, so that TypeScript checks them.
-- Save a message in the same transaction as the data it is about: use `tx`, not `this.db`.
+- Save a message in the same transaction as the data it is about: use `this.outbox.transaction`, and its `tx` for both.
 - A stored message can arrive twice. If a repeat would do harm, use `handleOnce`.
 - Check input in the `params` of the action. The browser can call the server functions of the web app with any input.
 - After a change to a `schema.ts` file, run `mise run db:generate`. Never edit a migration that is already on `master`.

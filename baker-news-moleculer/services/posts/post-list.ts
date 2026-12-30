@@ -1,7 +1,7 @@
 import { and, asc, eq, getTableColumns, gt, inArray, isNull, lte, notExists, sql } from "drizzle-orm";
 
 import type { Database } from "../../db/index.ts";
-import { saveMessages } from "../../db/outbox.ts";
+import { type OutboxTransaction, saveMessages } from "../../db/outbox.ts";
 import type { Messages, User } from "../actions.ts";
 import { authors, postList, posts, postsOutbox } from "./schema.ts";
 
@@ -16,7 +16,7 @@ const toMessage = (post: typeof posts.$inferSelect): Messages["posts.changed"] =
  * Saves the message that brings a new or changed post to the post list. Use the transaction that changes the post, and
  * raise its `version` in every change.
  */
-export const savePostChanged = (tx: Pick<Database, "insert">, post: typeof posts.$inferSelect) =>
+export const savePostChanged = (tx: OutboxTransaction, post: typeof posts.$inferSelect) =>
   saveMessages(tx, postsOutbox, "posts.changed", [toMessage(post)]);
 
 /**

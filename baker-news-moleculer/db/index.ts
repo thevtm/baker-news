@@ -11,3 +11,4 @@ export function connect(url = databaseUrl) {
 }
 
 export type Database = ReturnType<typeof connect>;
+export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];

@@ -142,7 +142,7 @@ mise run db:migrate  # apply it
    `broadcast` helper.
 5. If it sends [stored messages](docs/messages.md#sending-stored-messages), add their data to `Messages` in
    [services/actions.ts](services/actions.ts), add an outbox to its tables with `outboxTable`, use `OutboxMixin` instead
-   of `DatabaseMixin`, and save them with `saveMessages`.
+   of `DatabaseMixin`, and save them with `saveMessages` in `this.outbox.transaction`.
 6. If it receives stored messages that must not be [handled twice](docs/messages.md#repeated-messages), add a table with
    `handledMessagesTable` and handle them with `handleOnce`.
 7. If it stores data, define its tables in `services/<name>/schema.ts` and add `DatabaseMixin`
