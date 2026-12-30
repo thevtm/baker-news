@@ -48,7 +48,7 @@ await this.outbox.transaction(async (tx) => {
 });
 ```
 
-`OutboxMixin` in [db/outbox.ts](../db/outbox.ts) provides `this.outbox`. It sends the messages right after the
+`OutboxMixin` in [db/outbox.ts](../db/outbox.ts) provides `this.outbox`. It also sends the messages right after the
 transaction, and removes each one once NATS has stored it. TypeScript refuses `saveMessages` in any other transaction.
 
 The mixin also checks the table every second, for messages that are still there, for example after a crash. If NATS is
@@ -57,11 +57,16 @@ down, or no service has listened to the channel yet, the messages wait in the ta
 ## Workers
 
 A service can be split in two: one answers requests, and a worker does the work in the background. They share a folder and
-their tables, so together they still count as one service. The worker has the same name with `--worker` at the end. Two
-services are split so far:
+their tables, so together they still count as one service. The worker has the same name with `--worker` at the end. All
+three services are split:
 
 - [`users`](../services/users/users.service.ts) saves accounts and the messages about them.
 - [`users--worker`](../services/users/users--worker.service.ts) sends these messages.
+- [`posts`](../services/posts/posts.service.ts) saves posts and votes, and the messages about them. It also reads the
+  post list.
+- [`posts--worker`](../services/posts/posts--worker.service.ts) sends these messages. It also handles the messages that
+  fill the [post list](#post-list) and the [author names](#author-names), and keeps the
+  [comment counts](#comment-counts).
 - [`comments`](../services/comments/comments.service.ts) saves comments and votes, and the messages about them. It also
   reads the comment list.
 - [`comments--worker`](../services/comments/comments--worker.service.ts) sends these messages. It also handles the
@@ -77,21 +82,31 @@ Instead of `OutboxMixin`, the service uses `OutboxWriterMixin` and the worker us
 3. Events are not stored, so the worker can miss one, for example in the first second after it starts. It then finds the
    message with its check every second.
 
-`comments` does the same with the event `comments.messagesSaved`.
+`posts` and `comments` do the same with the events `posts.messagesSaved` and `comments.messagesSaved`.
 
-If a worker is down, people can still sign in, comment and vote. The messages wait in the outbox until the worker runs
-again. Until then, the comment list doesn't change, and only the
-[regular check](#wrong-comment-counts) updates the comment counts.
+`posts--worker` changes posts itself when it updates a comment count, and saves messages about that. So it uses
+`OutboxMixin`, which does both: it saves messages and sends them.
+
+If a worker is down, people can still sign in, post, comment and vote. The messages wait until the worker runs again:
+
+- Without `comments--worker`, the comment list doesn't change, and only the [regular check](#wrong-comment-counts)
+  updates the comment counts.
+- Without `posts--worker`, the post list and the comment counts don't change. The page of a post still shows its current
+  score.
+  Submitting a post takes about a second longer, because the web app waits that long for the post to appear in the list.
+
+Start `posts--worker` at least once before people comment. Until a service has listened to `comments.created`, NATS refuses
+that message, and the later messages of `comments` wait behind it.
 
 ### Moving a message handler to a worker
 
 NATS remembers which messages of a channel a service has handled. It keeps this under the name of the service, called the
 group. A worker has another name, so NATS would send it every message that is still stored, also the ones that the service
 handled long ago. The old group would stay in NATS, without a service. So when you move a handler to a worker, set its
-`group` to the old name, as `comments--worker` does. The worker then continues where the service stopped.
+`group` to the old name, as `posts--worker` and `comments--worker` do. The worker then continues where the service stopped.
 
-`mise run messages:failed` shows this group as the service, so a message that `comments--worker` could not handle is
-listed under `comments`.
+`mise run messages:failed` shows this group as the service, so a message that `posts--worker` could not handle is
+listed under `posts`.
 
 ## Post list
 
@@ -105,10 +120,11 @@ Messages bring each change from one to the other:
 
 1. A new post, a vote or a comment changes a row in `posts.posts` and raises its `version` by 1. The same transaction
    saves a `posts.changed` message with the whole post.
-2. The message goes through a channel back to the `posts` service, which writes the row in `post_list`.
+2. The [worker](#workers) of the `posts` service sends the message through a channel. It also handles the message, and
+   writes the row in `post_list`.
 3. `posts.list` reads `post_list` and adds the votes of the signed-in user, which are different for each person.
 
-A repeated or late message does no harm, because the service ignores a version that is older than the one in the list.
+A repeated or late message does no harm, because the worker ignores a version that is older than the one in the list.
 
 The list is normally up to date within a few milliseconds. After you submit a post, the web app also
 waits until the post is in the list, for up to a second, so that you find it there. `posts.get` reads the tables for
@@ -162,13 +178,14 @@ another service's data, stored for one purpose. Showing posts then needs no call
 
 1. When someone signs in for the first time, the `users` service saves the account and a `users.created` message.
    Its [worker](#workers) sends the message.
-2. The message goes through the channel to the `posts` service, which saves the name, also in the [post list](#post-list).
+2. The message goes through the channel to the worker of the `posts` service, which saves the name, also in the
+   [post list](#post-list).
 
-If the `posts` service is down, the message waits, and the service catches up when it runs again. Until the name arrives,
+If that worker is down, the message waits, and the worker catches up when it runs again. Until the name arrives,
 which normally takes a few milliseconds, the post list shows "unknown user".
 
-The `comments` service has a copy too, in `comments.authors`. It works the same way, but the service's worker handles the
-message. It also fills the [comment list](#comment-list).
+The `comments` service has a copy too, in `comments.authors`. It works the same way, and also fills the
+[comment list](#comment-list).
 
 Usernames can't change. If that becomes possible, the message needs a version, because an old name could arrive after a
 newer one.
@@ -176,21 +193,21 @@ newer one.
 ## Comment counts
 
 The `posts` service keeps the number of comments of each post, so that the post list needs no call to `comments`. With
-each new comment or reply, the `comments` service saves a `comments.created` message, and the `posts` service adds 1. The
+each new comment or reply, the `comments` service saves a `comments.created` message, and `posts--worker` adds 1. The
 number is normally up to date within a few milliseconds.
 
 ### Wrong comment counts
 
-A count can become wrong, for example when a message fails too often. So the `posts` service checks up to 500 posts every
+A count can become wrong, for example when a message fails too often. So `posts--worker` checks up to 500 posts every
 5 minutes, and logs each correction. It saves how far it has come, and starts again from the first post after the last
-one. With 10,000 posts and one `posts` process, each post is checked about every 1 hour and 40 minutes. To check the next 500 posts now, run
-`call posts.correctCommentCounts` in the REPL.
+one. With 10,000 posts and one `posts--worker` process, each post is checked about every 1 hour and 40 minutes. To check the next 500 posts now, run
+`call posts--worker.correctCommentCounts` in the REPL.
 
-1. The service asks `comments` how many comments each of these posts has.
+1. The worker asks `comments` how many comments each of these posts has.
 2. For a post with a different number, it gets the IDs of all its comments, saves their number as the new count, and
    records their messages as handled. A message that arrives later, even one that is sent again, then counts nothing.
-3. If a message changes the count during step 2, the service leaves the post for a later check.
+3. If a message changes the count during step 2, the worker leaves the post for a later check.
 
 The check can also correct a count whose message was only a moment late, so a logged correction doesn't always mean that
-a message was lost. If several processes run the `posts` service, each has its own timer, but a PostgreSQL advisory lock
+a message was lost. If several processes run `posts--worker`, each has its own timer, but a PostgreSQL advisory lock
 lets only one check run at a time.

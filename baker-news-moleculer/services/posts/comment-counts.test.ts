@@ -11,7 +11,7 @@ import { createTestDatabase } from "../../test/helpers/database.ts";
 import { call } from "../actions.ts";
 import CommentsService from "../comments/comments.service.ts";
 import { comments } from "../comments/schema.ts";
-import PostsService from "./posts.service.ts";
+import PostsWorkerService from "./posts--worker.service.ts";
 import { commentCountProgress, posts, postsHandledMessages } from "./schema.ts";
 
 // Without NATS, so messages arrive only when a test calls `receiveMessage`
@@ -27,7 +27,7 @@ const CommentsServiceWithHook = {
 
 before(async () => {
   database = await createTestDatabase();
-  broker = await startBroker(database.url, PostsService, CommentsServiceWithHook);
+  broker = await startBroker(database.url, PostsWorkerService, CommentsServiceWithHook);
 });
 
 after(async () => {
@@ -40,7 +40,7 @@ beforeEach(async () => {
   for (const table of [comments, posts, postsHandledMessages, commentCountProgress]) await database.db.delete(table);
 });
 
-const check = (on = broker) => call(on, "posts.correctCommentCounts", {});
+const check = (on = broker) => call(on, "posts--worker.correctCommentCounts", {});
 
 /** Adds comments without sending messages, and returns their IDs. */
 async function addComments(postId: number, count: number) {
@@ -48,10 +48,11 @@ async function addComments(postId: number, count: number) {
   return (await database.db.insert(comments).values(rows).returning()).map(({ id }) => id);
 }
 
-/** Calls the handler of the posts service, as when a message arrives. */
+/** Calls the handler of the posts worker, as when a message arrives. */
 async function receiveMessage(id: number, postId: number) {
-  const handler = PostsService.channels!["comments.created"] as (payload: object) => Promise<void>;
-  await handler.call(broker.getLocalService("posts"), { id, postId });
+  type Channel = { handler: (payload: object) => Promise<void> };
+  const { handler } = PostsWorkerService.channels!["comments.created"] as Channel;
+  await handler.call(broker.getLocalService("posts--worker"), { id, postId });
 }
 
 const counts = async () => {
@@ -142,7 +143,7 @@ test("checks 500 posts at a time, and starts again after the last one", async ()
 
   assert.deepEqual(await check(), { checked: 500, corrected: 500 });
   // Another process, or the same one after a restart, goes on where this one stopped
-  const other = await startBroker(database.url, PostsService, CommentsServiceWithHook);
+  const other = await startBroker(database.url, PostsWorkerService, CommentsServiceWithHook);
   try {
     assert.deepEqual(await check(other), { checked: 500, corrected: 500 });
   } finally {
@@ -188,10 +189,10 @@ test("stops at a post that can't be corrected, and goes on after it in the next 
   assert.deepEqual(await check(), { checked: 3, corrected: 1 });
 });
 
-test("the service can stop during a check while all connections are busy", { timeout: 10_000 }, async () => {
+test("the worker can stop during a check while all connections are busy", { timeout: 10_000 }, async () => {
   for (let i = 0; i < 3; i++) await addComments(await addPost(database.db), 1);
-  const other = await startBroker(database.url, PostsService, CommentsServiceWithHook);
-  const { db } = other.getLocalService("posts") as unknown as { db: typeof database.db };
+  const other = await startBroker(database.url, PostsWorkerService, CommentsServiceWithHook);
+  const { db } = other.getLocalService("posts--worker") as unknown as { db: typeof database.db };
   const queries: Promise<unknown>[] = [];
   beforeListIds = async () => {
     beforeListIds = async () => {};
@@ -206,12 +207,12 @@ test("the service can stop during a check while all connections are busy", { tim
 });
 
 test(
-  "the service checks by itself, and does the same posts again after a failed check",
+  "the worker checks by itself, and does the same posts again after a failed check",
   { timeout: 15_000 },
   async () => {
     await addComments(await addPost(database.db), 1);
-    const settings = { ...PostsService.settings, countCheckInterval: 10 };
-    const other = await startBroker(database.url, { ...PostsService, settings });
+    const settings = { ...PostsWorkerService.settings, countCheckInterval: 10 };
+    const other = await startBroker(database.url, { ...PostsWorkerService, settings });
     try {
       await setTimeout(200); // the checks fail, because the comments service is not running
       assert.deepEqual(await counts(), [0]);

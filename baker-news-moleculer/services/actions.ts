@@ -67,7 +67,7 @@ export interface Actions {
   "posts.vote": { params: { id: number; vote: Vote }; result: PostScore & { vote: Vote } };
   "posts.waitUntilListed": { params: { id: number }; result: { listed: boolean } };
   "posts.rebuildList": { params: object; result: { posts: number } };
-  "posts.correctCommentCounts": { params: object; result: { checked: number; corrected: number } };
+  "posts--worker.correctCommentCounts": { params: object; result: { checked: number; corrected: number } };
   "users.getMany": { params: { ids: number[] }; result: User[] };
   "users.signIn": { params: { username: string }; result: User };
 }
@@ -76,6 +76,8 @@ export interface Actions {
 export interface Events {
   /** The comments service may have saved messages in its outbox. Tells its worker to send them now. */
   "comments.messagesSaved": object;
+  /** The posts service may have saved messages in its outbox. Tells its worker to send them now. */
+  "posts.messagesSaved": object;
   /** A vote changed the score of a post. */
   "posts.scoreChanged": PostScore;
   /** The users service may have saved messages in its outbox. Tells its worker to send them now. */

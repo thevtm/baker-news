@@ -87,13 +87,14 @@ The services find each other through NATS, so you can run each one in its own te
 pnpm run runner services/users/users.service.ts
 pnpm run runner services/users/users--worker.service.ts
 pnpm run runner services/posts/posts.service.ts
+pnpm run runner services/posts/posts--worker.service.ts
 pnpm run runner services/comments/comments.service.ts
 pnpm run runner services/comments/comments--worker.service.ts
 pnpm run dev:web
 ```
 
-The `users` and `comments` services each have a [worker](docs/messages.md#workers) for their work in the background. Start
-the workers too, or new usernames don't reach the other services, and new comments don't appear in the lists.
+Each of these services has a [worker](docs/messages.md#workers) for its work in the background. Start the workers too, or
+new usernames don't reach the other services, and new posts and comments don't appear in the lists.
 
 ### Run the production build
 
