@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Baker News dependency graph</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --deep: #071b30;
+        --panel: #12324f;
+        --line: #4f7899;
+        --blue: #8fd3ff;
+        --pink: #ff5c8a;
+        --soft: #c3d7e8;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      body {
+        margin: 0;
+        padding: 28px max(16px, calc((100vw - 1320px) / 2));
+        background: #0a2540;
+        color: #fff;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      h1,
+      h2 {
+        font-weight: 300;
+        line-height: 1.1;
+        margin: 0 0 12px;
+      }
+      h1 {
+        font-size: clamp(30px, 4vw, 46px);
+      }
+      h3 {
+        font-size: 16px;
+        margin: 0 0 4px;
+      }
+      p {
+        margin: 0 0 8px;
+        max-width: 75ch;
+        color: var(--soft);
+      }
+      section {
+        margin-top: 36px;
+      }
+      ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 18px;
+        align-items: center;
+        margin: 20px 0 12px;
+      }
+      input[type="search"],
+      .controls button {
+        height: 44px;
+        padding: 0 12px;
+        font: inherit;
+        color: #fff;
+        background: var(--deep);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+      }
+      label {
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
+        min-height: 44px;
+      }
+      label i {
+        width: 26px;
+        border-top: 2px solid var(--blue);
+      }
+      label i.type {
+        border-top-style: dashed;
+      }
+      label i.run {
+        border-top: 3px solid var(--pink);
+      }
+      button {
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 2px;
+      }
+      .scroll {
+        overflow-x: auto;
+        background: var(--deep);
+        border-radius: 6px;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        min-width: 1200px;
+        height: auto;
+      }
+      svg text {
+        font:
+          13px system-ui,
+          sans-serif;
+        fill: #fff;
+      }
+      svg .folder rect {
+        fill: #0d2c48;
+      }
+      svg .folder text {
+        font-weight: 600;
+        fill: var(--blue);
+      }
+      svg .file {
+        cursor: pointer;
+        outline: none;
+      }
+      svg .file rect {
+        fill: #1a4365;
+      }
+      svg .file:hover rect,
+      svg .file:focus-visible rect {
+        stroke: #fff;
+        stroke-width: 2;
+      }
+      svg .link {
+        fill: none;
+        stroke: var(--blue);
+        stroke-width: 1.2;
+        opacity: 0.32;
+      }
+      svg .link.type {
+        stroke-dasharray: 4 4;
+      }
+      svg .link.run {
+        stroke: var(--pink);
+        stroke-width: 2;
+        opacity: 0.9;
+      }
+      svg.picked .file {
+        opacity: 0.3;
+      }
+      svg.picked .link {
+        opacity: 0.04;
+      }
+      svg.picked .on {
+        opacity: 1;
+      }
+      svg.picked .link.on {
+        stroke-width: 2;
+      }
+      svg .file[aria-pressed="true"] rect {
+        fill: #fff;
+      }
+      svg .file[aria-pressed="true"] text {
+        fill: #0a2540;
+        font-weight: 600;
+      }
+      #details {
+        margin-top: 12px;
+        padding: 18px 20px;
+        background: var(--panel);
+        border-radius: 6px;
+        overflow-wrap: anywhere;
+      }
+      .columns {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+        gap: 18px 32px;
+        margin-top: 12px;
+      }
+      #details li button {
+        padding: 4px 0;
+        min-height: 32px;
+        font: inherit;
+        color: var(--blue);
+        background: none;
+        border: 0;
+        text-align: start;
+        text-decoration: underline;
+        overflow-wrap: anywhere;
+      }
+      small {
+        display: block;
+        font-size: 14px;
+        color: var(--soft);
+      }
+      #run-links li {
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+        overflow-wrap: anywhere;
+      }
+      #run-links b {
+        color: #ff8fae;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 id="finding"></h1>
+    <p>
+      A blue arrow points from a file to the one that it imports. A pink arrow points from the sender of a call or a
+      message to its receiver. Click a file to see only its links.
+    </p>
+    <div class="controls">
+      <input type="search" id="find" list="files" placeholder="Find a file" aria-label="Find a file" />
+      <datalist id="files"></datalist>
+      <label><input type="checkbox" id="show-import" checked /><i></i>Imports</label>
+      <label><input type="checkbox" id="show-type" checked /><i class="type"></i>Type-only imports</label>
+      <label><input type="checkbox" id="show-run" checked /><i class="run"></i>Links at run time</label>
+      <label><input type="checkbox" id="show-tests" />Tests</label>
+      <button type="button" id="show-all">Show all</button>
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Graph">
+      <svg id="graph" role="group" aria-label="Files and the links between them"></svg>
+    </div>
+    <div id="details" aria-live="polite"></div>
+
+    <section>
+      <h2>Links at run time</h2>
+      <p>
+        No import shows these. They come from the names of actions, events and channels in the code, and from the
+        addresses that the browser opens.
+      </p>
+      <ul class="columns" id="run-links"></ul>
+    </section>
+
+    <section>
+      <h2>What the graph leaves out</h2>
+      <ul id="problems"></ul>
+      <p>Packages from npm, modules of Node, and calls that tests make to the services.</p>
+      <p>
+        Calls and messages whose name is only known when the code runs, such as those from the browser's console,
+        Moleculer Laboratory and <code>mise run messages:replay</code>.
+      </p>
+      <p>
+        Files that a tool finds by their name. The runner finds the services this way, and Drizzle the
+        <code>schema.ts</code> files.
+      </p>
+      <p id="created"></p>
+    </section>
+
+    <script>
+      /* data */
+    </script>
+    <script>
+      /* script */
+    </script>
+  </body>
+</html>
