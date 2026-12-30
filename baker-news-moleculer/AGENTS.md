@@ -27,8 +27,8 @@ Without mise, use Node 24 and pnpm 12, start PostgreSQL and NATS with `docker co
 
 - A service reads and writes only its own tables. For other data, it calls the other service, or keeps a copy that
   messages fill.
-- Declare every action, event and message in `services/actions.ts`, and use the `call`, `broadcast` and `saveMessages`
-  helpers, so that TypeScript checks them.
+- Declare every action, event and message in the `contract.ts` of its service, and use the `call`, `broadcast` and
+  `saveMessages` helpers, so that TypeScript checks them. `services/actions.ts` combines the contracts.
 - Save a message in the same transaction as the data it is about: use `this.outbox.transaction`, and its `tx` for both.
 - A worker, such as `users--worker`, does the background work of the service in the same folder, on the same tables. See
   `docs/messages.md`.

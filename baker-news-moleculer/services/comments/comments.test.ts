@@ -4,7 +4,8 @@ import { after, before, beforeEach, test } from "node:test";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { Errors, type ServiceBroker } from "moleculer";
 
-import { type ActionContext, call, type Messages, type Vote } from "#services/actions.ts";
+import { type ActionContext, call, type Messages } from "#services/actions.ts";
+import type { Vote } from "#services/vote.ts";
 import { addComment as addCommentTo, addComments, startBroker } from "#test/helpers/broker.ts";
 import { createTestDatabase } from "#test/helpers/database.ts";
 

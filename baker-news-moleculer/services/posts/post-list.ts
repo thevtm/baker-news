@@ -2,7 +2,8 @@ import { and, asc, eq, getTableColumns, gt, inArray, isNull, lte, notExists, sql
 
 import type { Database } from "#db/index.ts";
 import { type OutboxTransaction, saveMessages } from "#db/outbox.ts";
-import type { Messages, User } from "#services/actions.ts";
+import type { Messages } from "#services/actions.ts";
+import type { User } from "#services/users/index.ts";
 
 import { authors, postList, posts, postsOutbox } from "./schema.ts";
 

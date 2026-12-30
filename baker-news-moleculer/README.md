@@ -140,17 +140,21 @@ mise run db:migrate  # apply it
 ## Add a service
 
 1. Create `services/<name>/<name>.service.ts` and export the service schema as the default export.
-2. Add its actions, with their input and output types, to [services/actions.ts](services/actions.ts).
-   Call them with the `call` helper from that file, so that TypeScript checks the names and inputs.
-3. To use an action in the web app, add a server function that calls it to
+2. Create `services/<name>/contract.ts` with its actions and their input and output types, in an interface such as
+   `PostsActions`. Create `services/<name>/index.ts` with only `export type * from "./contract.ts";`. Other code imports
+   the types from there, and a lint rule forbids it to import other files of the service.
+3. Add the interface to `Actions` in [services/actions.ts](services/actions.ts). Call the actions with the `call` helper
+   from that file, so that TypeScript checks the names and inputs.
+4. To use an action in the web app, add a server function that calls it to
    [web/src/server/functions.ts](web/src/server/functions.ts).
-4. If it sends events, add their data to `Events` in [services/actions.ts](services/actions.ts), and send them with the
-   `broadcast` helper.
-5. If it sends [stored messages](docs/messages.md#sending-stored-messages), add their data to `Messages` in
+5. If it sends events, add their data to the contract, in an interface such as `PostsEvents`. Add that interface to
+   `Events` in [services/actions.ts](services/actions.ts), and send the events with the `broadcast` helper.
+6. If it sends [stored messages](docs/messages.md#sending-stored-messages), add their data to the contract, in an
+   interface such as `PostsMessages`. Add that interface to `Messages` in
    [services/actions.ts](services/actions.ts), add an outbox to its tables with `outboxTable`, use `OutboxMixin` instead
    of `DatabaseMixin`, and save them with `saveMessages` in `this.outbox.transaction`.
-6. If it receives stored messages that must not be [handled twice](docs/messages.md#repeated-messages), add a table with
+7. If it receives stored messages that must not be [handled twice](docs/messages.md#repeated-messages), add a table with
    `handledMessagesTable` and handle them with `handleOnce`.
-7. If it stores data, define its tables in `services/<name>/schema.ts` and add `DatabaseMixin`
+8. If it stores data, define its tables in `services/<name>/schema.ts` and add `DatabaseMixin`
    from [db/mixin.ts](db/mixin.ts), which provides `this.db`.
-8. To move its work in the background to a service of its own, add a [worker](docs/messages.md#workers).
+9. To move its work in the background to a service of its own, add a [worker](docs/messages.md#workers).

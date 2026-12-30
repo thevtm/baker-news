@@ -10,16 +10,19 @@ import { connect } from "nats";
 
 import { listFailedMessages } from "#messages/failed.ts";
 import { natsUrl } from "#moleculer.config.ts";
-import { call, type Comment, type Post, type Vote } from "#services/actions.ts";
+import { call } from "#services/actions.ts";
 import CommentsWorkerService from "#services/comments/comments--worker.service.ts";
 import CommentsService from "#services/comments/comments.service.ts";
+import type { Comment } from "#services/comments/index.ts";
 import { commentAuthors, comments as commentsTable, commentsOutbox } from "#services/comments/schema.ts";
+import type { Post } from "#services/posts/index.ts";
 import PostsWorkerService from "#services/posts/posts--worker.service.ts";
 import PostsService from "#services/posts/posts.service.ts";
 import { authors, posts as postsTable, postsHandledMessages } from "#services/posts/schema.ts";
 import { usersOutbox } from "#services/users/schema.ts";
 import UsersWorkerService from "#services/users/users--worker.service.ts";
 import UsersService from "#services/users/users.service.ts";
+import type { Vote } from "#services/vote.ts";
 
 import { isCommentListCurrent, isPostListCurrent, startNode } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";

@@ -21,7 +21,8 @@ TanStack Start server (a Moleculer node)
 - **Server-only code** is in files that end in `.server.ts`. The build fails if one would reach the browser.
 
 The web app has its own package, because Solid needs a build step and different TypeScript settings. From the rest of the
-project it imports only `services/actions.ts` and `moleculer.config.ts`.
+project it imports only `moleculer.config.ts`, `services/actions.ts`, `services/vote.ts` and the `index.ts` of each
+service. None of these contains code of a service or its database tables.
 
 Node only lets names such as `#services/actions.ts` point to files of the same package, or to another package. That is why
 [web/package.json](../web/package.json) has the root package, `baker-news-moleculer`, as a dependency.
@@ -59,8 +60,8 @@ has examples.
 A call doesn't use your session. Without a user in `meta`, it is a call from someone who is signed out.
 
 `dev.help()` can't show everything. Patterns and functions that check a parameter don't travel between processes, so it
-leaves them out. Moleculer doesn't know what data an event has: see `Events` in
-[services/actions.ts](../services/actions.ts).
+leaves them out. Moleculer doesn't know what data an event has: see the
+`contract.ts` of the service that sends it, such as [services/posts/contract.ts](../services/posts/contract.ts).
 
 The code is in [web/console](../web/console): the part in the browser sends each call to `/__broker`, an address of Vite's
 development server. It can act as any user without signing in, so it accepts requests only from the pages of the web app,
