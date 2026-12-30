@@ -117,6 +117,7 @@ PostgreSQL uses the same port as in the other Baker News projects, so stop their
   names and comment counts
 - [Testing](docs/testing.md): the tests, the visual tests and the dead code check
 - [Hotspots](docs/hotspots.md): find code that may be better rewritten
+- [Dependency graph](docs/dependency-graph.md): see which files depend on each other
 
 ## Database
 

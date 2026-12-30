@@ -6,3 +6,4 @@ node_modules
 *.log
 .DS_Store
 /hotspots/coverage.json
+/dependency-graph/graph.html
