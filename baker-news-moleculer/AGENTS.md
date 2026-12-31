@@ -43,8 +43,9 @@ Without mise, use Node 24 and pnpm 12, start PostgreSQL and NATS with `docker co
 - Import a file from the same folder or below with `./`, and any other file with a name that starts with `#`, such as
   `#db/outbox.ts`. Never use `../`. The names are in `imports` in `package.json`, and those of the web app in
   `web/package.json`. If you add a top-level folder that others import from, add its name to `package.json`.
-- Use `invariant` only for what is always true unless our code has a bug. `pnpm run start` removes these checks, with
-  everything inside their parentheses. For wrong input or a failing service, throw an error instead.
+- Use `invariant` only for what is always true unless our code has a bug, and as a statement of its own. In the services,
+  `pnpm run start` removes these checks, with everything inside their parentheses. For wrong input or a failing service,
+  throw an error instead.
 - Use pnpm. The versions of Solid 2 and TanStack Start are pinned exactly on purpose.
 - Write comments, documentation and messages to users in short, plain English. A comment says why, not what.
 

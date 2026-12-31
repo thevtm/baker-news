@@ -4,7 +4,8 @@ import { parseSync, Visitor } from "oxc-parser";
 
 /**
  * Removes the calls of tiny-invariant from the code of a file, with their conditions and messages. Everything else stays
- * at the same line and column, so that stack traces still match the file.
+ * at the same line and column, so that stack traces still match the file. A call that is only a part of a statement, such
+ * as `() => invariant(post)`, stays.
  */
 export function stripInvariants(path: string, code: string) {
   if (!code.includes("tiny-invariant")) return code;
@@ -26,6 +27,7 @@ export function stripInvariants(path: string, code: string) {
   let stripped = "";
   let position = 0;
   for (const { start, end } of calls) {
+    if (start < position) continue; // inside a call that is already removed
     // The semicolon is for a call without braces, such as `if (post) invariant(post.id)`
     stripped += `${code.slice(position, start)};${code.slice(start + 1, end).replace(/[^\r\n]/g, " ")}`;
     position = end;

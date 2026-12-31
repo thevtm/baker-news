@@ -25,6 +25,13 @@ throw new Error(name);`;
   assert.equal(stripped.split("\n").length, code.split("\n").length);
 });
 
+test("removes a check inside another check", () => {
+  const code = `import invariant from "tiny-invariant";
+invariant(list.every((item) => { invariant(item); return item.ok; }));
+done();`;
+  assert.match(strip(code), /"tiny-invariant";\n; +\ndone\(\);$/);
+});
+
 test("keeps functions with the same name from elsewhere", () => {
   const code = `import invariant from "./other.ts"; // not tiny-invariant
 invariant(true);`;
