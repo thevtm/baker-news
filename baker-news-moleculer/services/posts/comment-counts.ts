@@ -96,7 +96,7 @@ async function checkNextPosts(db: Database, outbox: Outbox, broker: ServiceBroke
       } catch (error) {
         // The comments service may be down, so don't try the other posts now. The next check starts after this post, or
         // one post that always fails would keep all later posts from being checked.
-        broker.logger.warn(`Could not correct the comment count of post ${id}:`, (error as Error).message);
+        broker.logger.warn(`Could not correct the comment count of post ${id}:`, error);
         failed = true;
       }
     }
