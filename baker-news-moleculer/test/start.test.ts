@@ -7,14 +7,18 @@ import { setTimeout } from "node:timers/promises";
 
 import { sql } from "drizzle-orm";
 
+import { call } from "#services/actions.ts";
 import { postList } from "#services/posts/schema.ts";
+import { users } from "#services/users/schema.ts";
 
-import { addPost, addUser } from "./helpers/broker.ts";
+import { addPost, addUser, startNode } from "./helpers/broker.ts";
 import { createTestDatabase } from "./helpers/database.ts";
+import { deleteStreams } from "./helpers/nats.ts";
 import { findFreePort } from "./helpers/web.ts";
 
 // Runs `pnpm run start`, which finds and starts the services in another way than the other tests
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
+const namespace = `test-${randomUUID()}`;
 let app: ChildProcess;
 let closed: Promise<unknown>;
 let output = "";
@@ -31,7 +35,7 @@ before(async () => {
     env: {
       ...process.env,
       PORT: String(port),
-      NAMESPACE: `test-${randomUUID()}`,
+      NAMESPACE: namespace,
       DATABASE_URL: database.url,
       SESSION_SECRET: "test-secret",
     },
@@ -50,6 +54,7 @@ after(async () => {
     } catch {} // already stopped
     await closed;
   }
+  await deleteStreams(namespace);
   await database?.drop();
 });
 
@@ -63,6 +68,29 @@ test("`pnpm run start` starts the services and the web app", { timeout: 30_000 }
   const html = await response.text();
   assert.match(html, /Fresh bread/);
   assert.match(html, /alice/);
+});
+
+test("the services work without the invariant checks", { timeout: 15_000 }, async () => {
+  const caller = await startNode(namespace, database.url);
+  try {
+    await caller.waitForServices(["users", "posts", "comments"], 5_000);
+
+    const user = await call(caller, "users.signIn", { username: "bob" });
+    const options = { meta: { user: { id: user.id } } };
+    const post = await call(caller, "posts.create", { title: "Rye bread", url: "https://example.com" }, options);
+    assert.equal((await call(caller, "posts.vote", { id: post.id, vote: "up" }, options)).vote, "up");
+    const comment = await call(caller, "comments.create", { postId: post.id, content: "Tasty" }, options);
+    assert.equal((await call(caller, "comments.vote", { id: comment.id, vote: "up" }, options)).vote, "up");
+
+    // Makes a check fail, to see that it is gone: PostgreSQL now ignores new users, so there is no user to return
+    await database.db.execute(sql`
+      create function ignore_row() returns trigger language plpgsql as 'begin return null; end';
+      create trigger ignore_new_users before insert on ${users} for each row execute function ignore_row();
+    `);
+    assert.equal(await call(caller, "users.signIn", { username: "carol" }), undefined);
+  } finally {
+    await caller.stop();
+  }
 });
 
 test("a page fails after 5 seconds when the database is stuck", { timeout: 15_000 }, async () => {

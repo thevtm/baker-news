@@ -103,6 +103,10 @@ pnpm run build
 SESSION_SECRET=<a long random value> pnpm run start
 ```
 
+The services have no build. Instead, `pnpm run start` removes the
+[tiny-invariant](https://github.com/alexreardon/tiny-invariant) checks from their code while it loads them, with
+[services/strip-invariants.ts](services/strip-invariants.ts). `mise run dev` and `pnpm run runner` keep the checks.
+
 ### Services
 
 | Service         | URL                      |

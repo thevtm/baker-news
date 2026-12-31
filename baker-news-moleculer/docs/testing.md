@@ -17,7 +17,9 @@ Both commands start PostgreSQL and NATS, because the tests use them:
 - **Web tests** use the built web app in a real browser, with [Playwright](https://playwright.dev/), real services and
   real NATS. The test of the [broker in the browser's console](web-app.md#broker-in-the-browsers-console) uses the
   development server instead, because the build doesn't have it.
-- **Start test** runs `pnpm run start`, and checks that the page works and doesn't wait forever for a stuck database.
+- **Start test** runs `pnpm run start`, and checks that the page works and doesn't wait forever for a stuck database. It
+  also signs in, posts, comments and votes, because this is the only test of the services as they run in production:
+  without the [invariant checks](../README.md#run-the-production-build).
 - **Migration test** fails if you change a `schema.ts` file without creating a migration.
 - **Message tests** use real NATS, because the in-memory replacement does not retry messages or keep failed ones.
 - **Random-use test** uses the services in a random order and compares the result with what it did. See
