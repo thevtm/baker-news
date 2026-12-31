@@ -2,6 +2,7 @@ import { setTimeout } from "node:timers/promises";
 
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
+import invariant from "tiny-invariant";
 
 import type { DatabaseSettings } from "#db/mixin.ts";
 import { type OutboxVars, OutboxWriterMixin } from "#db/outbox.ts";
@@ -154,8 +155,9 @@ const PostsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
 
         const id = await this.outbox.transaction(async (tx) => {
           const [post] = await tx.insert(posts).values({ title, url, authorId: user.id }).returning();
-          await savePostChanged(tx, post!);
-          return post!.id;
+          invariant(post, "The insert must return the new post");
+          await savePostChanged(tx, post);
+          return post.id;
         });
         return { id };
       },
@@ -223,7 +225,8 @@ const PostsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
             .set({ score, scoreVersion, version: sql`${posts.version} + 1` })
             .where(eq(posts.id, id))
             .returning();
-          await savePostChanged(tx, updated!);
+          invariant(updated, "The update must return the post, which is locked");
+          await savePostChanged(tx, updated);
           return { id, score, scoreVersion, vote, changed: true };
         });
 
