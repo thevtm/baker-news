@@ -26,14 +26,13 @@ async function voteOrExplain<Result>(vote: Promise<Result>): Promise<Result | { 
   }
 }
 
-async function loadUser(): Promise<User | null> {
-  const session = getSession();
+async function loadUser(session = getSession()): Promise<User | null> {
   if (!session) return null;
   const [user] = await callService("users.getMany", { ids: [session.userId] });
   return user ?? null;
 }
 
-export const getCurrentUser = createServerFn().handler(loadUser);
+export const getCurrentUser = createServerFn().handler(() => loadUser());
 
 export const signIn = createServerFn({ method: "POST" })
   .validator((input: Actions["users.signIn"]["params"]) => input)
@@ -98,11 +97,14 @@ export const getPostWithComments = createServerFn()
 export const createComment = createServerFn({ method: "POST" })
   .validator((input: Actions["comments.create"]["params"]) => input)
   .handler(async ({ data }): Promise<{ id: number; author: Comment["author"] } | { error: string }> => {
+    // Read only once, because the session can expire while the comment is being saved
+    const session = getSession();
+    if (!session) return { error: signedOutMessages.comment };
     try {
       const { id } = await callService("comments.create", data);
       // The comment is saved, so a missing name must not look like an error
-      const user = await loadUser().catch(() => null);
-      return { id, author: { id: getSession()!.userId, username: user?.username ?? null } };
+      const user = await loadUser(session).catch(() => null);
+      return { id, author: { id: session.userId, username: user?.username ?? null } };
     } catch (error) {
       if (isSignedOut(error)) return { error: signedOutMessages.comment };
       if (!(error instanceof Errors.ValidationError)) throw error;
