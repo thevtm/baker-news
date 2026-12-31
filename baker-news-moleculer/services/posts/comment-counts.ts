@@ -1,6 +1,5 @@
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
-import invariant from "tiny-invariant";
 
 import type { Database } from "#db/index.ts";
 import type { Outbox } from "#db/outbox.ts";
@@ -24,8 +23,8 @@ async function getCommentIds(broker: ServiceBroker, postId: number) {
     const page = await call(broker, "comments.listIds", { postId, afterId });
     const lastId = page.at(-1);
     if (lastId === undefined) return ids;
-    // Otherwise this could read the same IDs forever
-    invariant(lastId > afterId, "Each page of comment IDs must end with a higher ID than the one before");
+    // Otherwise this could read the same IDs forever. Not an invariant, because production needs this check too
+    if (lastId <= afterId) throw new Error("Each page of comment IDs must end with a higher ID than the one before");
     for (const id of page) ids.push(id);
     afterId = lastId;
   }
