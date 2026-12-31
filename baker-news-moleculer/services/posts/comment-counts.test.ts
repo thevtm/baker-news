@@ -3,7 +3,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 
 import { asc } from "drizzle-orm";
-import type { ServiceBroker } from "moleculer";
+import type { Context, ServiceBroker } from "moleculer";
 
 import { handleOnce } from "#db/handled-messages.ts";
 import { call } from "#services/actions.ts";
@@ -19,11 +19,11 @@ import { commentCountProgress, posts, postsHandledMessages } from "./schema.ts";
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let broker: ServiceBroker;
 /** Runs just before the comments service returns IDs, to change something while a check is running. */
-let beforeListIds: () => Promise<void>;
+let beforeListIds: (ctx: Context<{ afterId: number }>) => Promise<void>;
 
 const CommentsServiceWithHook = {
   ...CommentsService,
-  hooks: { before: { listIds: () => beforeListIds() } },
+  hooks: { before: { listIds: (ctx: Context<{ afterId: number }>) => beforeListIds(ctx) } },
 };
 
 before(async () => {
@@ -188,6 +188,17 @@ test("stops at a post that can't be corrected, and goes on after it in the next 
   assert.deepEqual(await check(), { checked: 2, corrected: 2 });
   assert.deepEqual(await counts(), [0, 1, 1]);
   assert.deepEqual(await check(), { checked: 3, corrected: 1 });
+});
+
+test("stops reading comment IDs if the same page comes again", async () => {
+  await addComments(await addPost(database.db), 2);
+  let calls = 0;
+  beforeListIds = async (ctx) => {
+    if (++calls > 5) throw new Error("This would never end");
+    ctx.params.afterId = 0;
+  };
+  assert.deepEqual(await check(), { checked: 1, corrected: 0 });
+  assert.equal(calls, 2);
 });
 
 test("the worker can stop during a check while all connections are busy", { timeout: 10_000 }, async () => {

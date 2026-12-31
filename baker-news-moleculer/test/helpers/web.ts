@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { type AddressInfo, createServer } from "node:net";
 
@@ -27,6 +27,8 @@ export async function findFreePort() {
   await once(server, "close");
   return port;
 }
+
+const SESSION_SECRET = "test-secret";
 
 const productionServer = ["srvx", "serve", "--prod", "--static", "../client", "dist/server/server.js"];
 export const developmentServer = ["vite", "dev"];
@@ -59,7 +61,7 @@ export async function startWebApp([command, ...args] = productionServer) {
       ...process.env,
       PORT: String(port),
       NAMESPACE: namespace,
-      SESSION_SECRET: "test-secret",
+      SESSION_SECRET,
       VITE_CACHE_DIR: "node_modules/.vite-test",
     },
     stdio: ["ignore", "ignore", "inherit"],
@@ -87,6 +89,13 @@ export async function startWebApp([command, ...args] = productionServer) {
   await services.waitForServices("web", 5_000);
 
   return { url, db: database.db, databaseUrl: database.url, services, stop };
+}
+
+/** Returns a cookie that the web app accepts, for example one that expires soon. */
+export function sessionCookie(session: { userId: number; expiresAt: number }) {
+  const payload = Buffer.from(JSON.stringify(session)).toString("base64url");
+  const signature = createHmac("sha256", SESSION_SECRET).update(payload).digest("base64url");
+  return { name: "baker_news_session", value: `${payload}.${signature}` };
 }
 
 /** Signs in as this user, and creates the account if it doesn't exist. */

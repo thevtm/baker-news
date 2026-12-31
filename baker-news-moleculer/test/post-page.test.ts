@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, test } from "node:test";
+import { setTimeout } from "node:timers/promises";
 
 import { type Browser, chromium, type Page } from "@playwright/test";
+import { eq, sql } from "drizzle-orm";
 
 import { call } from "#services/actions.ts";
 import { commentList, comments, commentVotes } from "#services/comments/schema.ts";
 import { postList, posts } from "#services/posts/schema.ts";
+import { users } from "#services/users/schema.ts";
 
 import {
   addComment,
@@ -16,7 +19,7 @@ import {
   deletePosts,
   waitForCommentList,
 } from "./helpers/broker.ts";
-import { signIn, startWebApp, type WebApp } from "./helpers/web.ts";
+import { sessionCookie, signIn, startWebApp, type WebApp } from "./helpers/web.ts";
 
 // Uses the built web app in a real browser
 let app: WebApp;
@@ -106,6 +109,24 @@ test("write a comment and a reply, without moving the others", async () => {
   await page.reload({ waitUntil: "networkidle" });
   assert.deepEqual(await contents(), ["Old comment", "Two\nlines <b>of text</b>", "My reply"]);
   await assertDepth("My reply", 1);
+});
+
+test("a comment is shown as saved, also if the session expires while it is being saved", async () => {
+  await signIn(page, app, "alice");
+  await open();
+  await newComment().fill("Tasty");
+  const [alice] = await app.db.select().from(users).where(eq(users.username, "alice"));
+  const expiresAt = Date.now() + 2_000;
+  await page.context().addCookies([{ ...sessionCookie({ userId: alice!.id, expiresAt }), url: app.url }]);
+
+  // The comment can't be saved until this transaction ends
+  await app.db.transaction(async (tx) => {
+    await tx.execute(sql`lock table ${comments}`);
+    await page.getByRole("button", { name: "Add Comment" }).click();
+    await setTimeout(expiresAt - Date.now() + 100);
+  });
+  await comment("Tasty").getByText("by alice").waitFor();
+  assert.equal(await app.db.$count(comments), 1);
 });
 
 test("a new comment keeps votes and other forms as they are", async () => {

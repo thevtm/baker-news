@@ -1,5 +1,6 @@
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import type { ServiceBroker } from "moleculer";
+import invariant from "tiny-invariant";
 
 import type { Database } from "#db/index.ts";
 import type { Outbox } from "#db/outbox.ts";
@@ -18,10 +19,15 @@ class CountChangedError extends Error {}
 /** Returns the IDs of all comments on a post. */
 async function getCommentIds(broker: ServiceBroker, postId: number) {
   const ids: number[] = [];
+  let afterId = 0;
   while (true) {
-    const page = await call(broker, "comments.listIds", { postId, afterId: ids.at(-1) ?? 0 });
-    if (page.length === 0) return ids;
+    const page = await call(broker, "comments.listIds", { postId, afterId });
+    const lastId = page.at(-1);
+    if (lastId === undefined) return ids;
+    // Otherwise this could read the same IDs forever
+    invariant(lastId > afterId, "Each page of comment IDs must end with a higher ID than the one before");
     for (const id of page) ids.push(id);
+    afterId = lastId;
   }
 }
 
@@ -90,7 +96,7 @@ async function checkNextPosts(db: Database, outbox: Outbox, broker: ServiceBroke
       } catch (error) {
         // The comments service may be down, so don't try the other posts now. The next check starts after this post, or
         // one post that always fails would keep all later posts from being checked.
-        broker.logger.warn(`Could not correct the comment count of post ${id}:`, (error as Error).message);
+        broker.logger.warn(`Could not correct the comment count of post ${id}:`, error);
         failed = true;
       }
     }

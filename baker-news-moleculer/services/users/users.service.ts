@@ -1,5 +1,6 @@
 import { inArray, sql } from "drizzle-orm";
 import type { ServiceSchema } from "moleculer";
+import invariant from "tiny-invariant";
 
 import type { DatabaseSettings } from "#db/mixin.ts";
 import { type OutboxVars, OutboxWriterMixin, saveMessages } from "#db/outbox.ts";
@@ -38,7 +39,7 @@ const UsersService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
 
         // `create` returns nothing if another request has just created the same user, so look again
         const user = (await find()) ?? (await create()) ?? (await find());
-        if (!user) throw new Error(`Could not find or create the user ${username}`);
+        invariant(user, `Could not find or create the user ${username}`);
         return user;
       },
     },

@@ -1,5 +1,6 @@
 import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
+import invariant from "tiny-invariant";
 
 import type { DatabaseSettings } from "#db/mixin.ts";
 import { type OutboxVars, OutboxWriterMixin, saveMessages } from "#db/outbox.ts";
@@ -171,10 +172,11 @@ const CommentsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
             .insert(comments)
             .values({ postId, parentId, content, authorId: user.id })
             .returning();
-          await saveCommentChanged(tx, comment!);
+          invariant(comment, "The insert must return the new comment");
+          await saveCommentChanged(tx, comment);
           // The posts service counts the comments of each post
-          await saveMessages(tx, commentsOutbox, "comments.created", [{ id: comment!.id, postId }]);
-          return comment!.id;
+          await saveMessages(tx, commentsOutbox, "comments.created", [{ id: comment.id, postId }]);
+          return comment.id;
         });
         return { id };
       },
@@ -224,7 +226,8 @@ const CommentsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
             .set({ score, version: sql`${comments.version} + 1` })
             .where(thisComment)
             .returning();
-          await saveCommentChanged(tx, updated!);
+          invariant(updated, "The update must return the comment, which is locked");
+          await saveCommentChanged(tx, updated);
           return { id, score, vote };
         });
         return result;
