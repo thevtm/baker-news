@@ -36,7 +36,9 @@ export function startNode(namespace: string, databaseUrl: string, ...services: S
   const transporter = { type: "NATS", options: { url: natsUrl } } as const;
   const nodeID = `${services[0]?.name ?? "caller"}-${randomUUID()}`; // a new one each time, as after a real restart
   const { requestTimeout } = config; // or a call without an answer would wait for the time limit of the test
-  const options = { namespace, nodeID, transporter, requestTimeout, middlewares: [createChannels()] };
+  // Tells the other nodes about a new service at once, not after a second. Its type leaves this option out
+  const transit: object = { serviceChangedDebounceTime: 0 };
+  const options = { namespace, nodeID, transporter, transit, requestTimeout, middlewares: [createChannels()] };
   return startBrokerWith(options, databaseUrl, ...services);
 }
 

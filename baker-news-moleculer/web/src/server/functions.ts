@@ -70,7 +70,7 @@ export const submitPost = createServerFn({ method: "POST" })
       if (isSignedOut(error)) return { error: signedOutMessages.post };
       if (!(error instanceof Errors.ValidationError)) throw error;
       const [problem] = error.data as { field: string; type: string }[];
-      if (problem?.field === "title") return { error: "Use a title with 5 to 255 characters." };
+      if (problem?.field === "title") return { error: "Use a title with 5 to 255 characters of plain text." };
       if (problem?.type === "stringMax") return { error: "Use a link with at most 2,048 characters." };
       return { error: "Use a link that starts with http:// or https://." };
     }

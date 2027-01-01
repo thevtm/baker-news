@@ -301,12 +301,14 @@ test("checks the title and link of a new post", async () => {
   const longestUrl = "https://example.com/".padEnd(2048, "a");
   await create("a".repeat(5));
   await create("a".repeat(255), longestUrl);
-  await create("A post", "HTTP://localhost:3000");
+  await create("A\tpost", "HTTP://localhost:3000");
 
   const invalidPosts = [
     { title: "a".repeat(4) },
     { title: "  aaaa  " },
     { title: "a".repeat(256) },
+    { title: "bread\u0000" },
+    { title: "bread\u001b and butter" },
     { title: 12345 },
     { title: undefined },
     { url: `${longestUrl}a` },

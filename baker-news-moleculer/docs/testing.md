@@ -20,25 +20,37 @@ Both commands start PostgreSQL and NATS, because the tests use them:
 - **Start test** runs `pnpm run start`, and checks that the page works and doesn't wait forever for a stuck database.
 - **Migration test** fails if you change a `schema.ts` file without creating a migration.
 - **Message tests** use real NATS, because the in-memory replacement does not retry messages or keep failed ones.
-- **Random-use test** uses the services in a random order and compares the result with what it did. See
-  [below](#random-use-test).
+- **Random tests** use the services with random input and in a random order. See [below](#random-tests).
 
 Tests that need a database create their own and drop it afterwards, so your data is not touched.
 See [test/helpers/database.ts](../test/helpers/database.ts).
 
-### Random-use test
+### Random tests
 
-The other tests check situations that someone thought of. [test/random-use.test.ts](../test/random-use.test.ts) looks for
-the rest. It signs people in, submits posts, comments, replies and votes in a random order. Meanwhile it stops and starts
-services, sends messages twice and corrects comment counts. It keeps its own simple record of what it did. Halfway and at the
-end, the services must agree with it. For example, the score of a post must equal its votes.
+The other tests check situations that someone thought of. Two tests look for the rest. They use
+[fast-check](https://fast-check.dev/), which makes up the input. When a test fails, fast-check looks for simpler input that
+fails too. Every run is different, so these tests can fail in a pull request that did not cause the problem.
 
-Every run is different, so this test can fail in a pull request that did not cause the problem. The error shows the last
-steps, a seed and the number of steps. With both numbers you can repeat the same steps, but not their exact timing:
+[test/action-inputs.test.ts](../test/action-inputs.test.ts) calls every action on its own. It makes the input from the
+rules in the action's `params`: values at the limits, very long lists, control characters, missing values. The action may
+refuse the input, but must not fail with an internal error. New actions are included by themselves. To add a new service,
+add it to the list in the test. To try more input:
 
 ```sh
-RANDOM_USE_SEED=<seed> RANDOM_USE_STEPS=<steps> node --test test/random-use.test.ts
-RANDOM_USE_STEPS=2000 node --test test/random-use.test.ts # a longer run, to search for problems
+ACTION_INPUTS_RUNS=5000 node --test test/action-inputs.test.ts
+```
+
+[test/random-use.test.ts](../test/random-use.test.ts) uses all services together, in several runs of up to 200 steps. It
+signs people in, submits posts, comments, replies and votes. Meanwhile it stops and starts services, sends messages twice or
+late, and corrects comment counts. It keeps its own simple record of what it did. At the end of each run, the services must
+agree with it. For example, the score of a post must equal its votes.
+
+If a run fails, the test takes about two more minutes to look for fewer steps that fail too. The error shows these steps
+and a command that repeats them. The command repeats the same steps, but not their exact timing. You can change a few things:
+
+```sh
+RANDOM_USE_RUNS=100 node --test test/random-use.test.ts # more runs, to search for problems
+RANDOM_USE_SIMPLIFY=600 <the command from the error>    # look for fewer steps for another 10 minutes
 ```
 
 ### Visual tests

@@ -280,7 +280,7 @@ test("submitting a post opens its page, with the comment form", async () => {
 test("explains what is wrong with a submitted post, and keeps the input", async () => {
   await openSubmitPage();
   await submitPost(" abc ", "https://example.com");
-  await page.getByRole("alert").getByText("Use a title with 5 to 255 characters.").waitFor();
+  await page.getByRole("alert").getByText("Use a title with 5 to 255 characters of plain text.").waitFor();
   await submitPost("Warm bread", "ftp://example.com");
   await page.getByRole("alert").getByText("Use a link that starts with http:// or https://.").waitFor();
   await submitPost("Warm bread", `https://example.com/${"a".repeat(2048)}`);
