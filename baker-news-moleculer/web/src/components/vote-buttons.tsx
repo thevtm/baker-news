@@ -1,7 +1,9 @@
-import { useNavigate } from "@tanstack/solid-router";
-import { createSignal } from "solid-js";
+import { useNavigate, useRouter } from "@tanstack/solid-router";
+import { createSignal, onCleanup } from "solid-js";
 
 import type { Vote } from "#services/vote.ts";
+
+import { refreshPage } from "./user-changes.ts";
 
 function VoteButton(props: { icon: string; label: string; active: boolean; pending: boolean; onClick: () => void }) {
   return (
@@ -33,16 +35,22 @@ export function VoteButtons(props: {
   onError: (message: string) => void;
 }) {
   const navigate = useNavigate();
+  const router = useRouter();
+  let isShown = true;
+  onCleanup(() => (isShown = false));
   const [pending, setPending] = createSignal(false);
 
   /** Votes, or removes the vote if it is already there. */
   async function toggleVote(value: Vote) {
     if (!props.signedIn) return navigate({ to: "/sign-in" });
+    const { href } = router.latestLocation;
     setPending(true);
     props.onError("");
     try {
       const error = await props.onVote(props.vote === value ? "none" : value);
       if (error) props.onError(error);
+      // Another page can have the same post or comment, loaded before the vote was saved. It can also still be loading.
+      else if (!isShown || router.latestLocation.href !== href || router.state.isLoading) void refreshPage(router);
     } catch {
       props.onError("Something went wrong. Please try again.");
     } finally {

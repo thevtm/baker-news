@@ -485,6 +485,63 @@ test("vote on a comment, and remove the vote", async () => {
   assert.equal(await voteUp.getAttribute("aria-pressed"), "false");
 });
 
+/** Keeps votes from reaching the server until `release` is called. */
+async function holdVotes() {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    (url) => url.pathname.startsWith("/_serverFn"),
+    async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await released;
+      await route.continue();
+    },
+  );
+  return release;
+}
+
+test("a vote that is saved after you have opened the post is shown there", async () => {
+  await signIn(page, app, "alice");
+  await open("/");
+  const saveVote = await holdVotes();
+  await page.getByRole("button", { name: "Vote up" }).click();
+  await page.getByRole("link", { name: "comments" }).click();
+  await newComment().fill("A draft");
+  saveVote();
+  await page.getByRole("button", { name: "Vote up", pressed: true }).waitFor();
+  await page.getByText("1 points").waitFor();
+  assert.equal(await newComment().inputValue(), "A draft");
+});
+
+test("a vote that is saved while the post is opening is shown there", async () => {
+  await signIn(page, app, "alice");
+  await open("/");
+  const load = await hold("GET");
+  const saveVote = await holdVotes();
+  await page.getByRole("button", { name: "Vote up" }).click();
+  await page.getByRole("link", { name: "comments" }).click();
+  await load.answered; // without the vote
+  saveVote();
+  await page.getByRole("button", { name: "Vote up", pressed: true }).waitFor();
+  load.release();
+  await newComment().waitFor();
+  await page.getByRole("button", { name: "Vote up", pressed: true }).waitFor();
+});
+
+test("a vote on a comment is shown if you leave and come back before it is saved", async () => {
+  await add("Tasty");
+  await signIn(page, app, "alice");
+  await open();
+  const saveVote = await holdVotes();
+  await comment("Tasty").getByRole("button", { name: "Vote up" }).click();
+  await page.getByRole("link", { name: "Baker News" }).click();
+  await newComment().waitFor({ state: "detached" });
+  await page.goBack({ waitUntil: "networkidle" });
+  await newComment().waitFor();
+  saveVote();
+  await comment("Tasty").getByRole("button", { name: "Vote up", pressed: true }).waitFor();
+});
+
 test("a comment that is not allowed stays in the form, with an explanation", async () => {
   await signIn(page, app, "alice");
   await open();
