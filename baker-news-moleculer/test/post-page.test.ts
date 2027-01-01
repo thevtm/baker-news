@@ -252,6 +252,19 @@ async function openTab(path: string) {
   return tab;
 }
 
+test("after signing out, no reply button says that its form is open", async () => {
+  await add("Tasty");
+  await signIn(page, app, "alice");
+  await open();
+  const reply = comment("Tasty").getByRole("button", { name: "reply", exact: true });
+  await reply.click();
+  assert.equal(await reply.getAttribute("aria-expanded"), "true");
+
+  await page.getByRole("button", { name: "Sign Out" }).click();
+  await newReply("Tasty").waitFor({ state: "detached" });
+  assert.equal(await reply.getAttribute("aria-expanded"), "false");
+});
+
 test("a comment by the longest username fits on a phone", async () => {
   const longestName = await addUser(app.db, "W".repeat(32));
   const ownPost = await addPost(app.db, { authorId: longestName });

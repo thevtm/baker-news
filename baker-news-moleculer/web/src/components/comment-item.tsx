@@ -33,6 +33,7 @@ export function CommentItem(props: {
   let replyButton: HTMLButtonElement | undefined;
   // Signing out removes the form, unless it has text, which would be lost
   const canReply = createMemo(() => signedIn() || hasText(textarea));
+  const isOpen = () => canReply() && form() === "open";
 
   function toggleForm() {
     if (!canReply()) return navigate({ to: "/sign-in" });
@@ -80,7 +81,7 @@ export function CommentItem(props: {
             <button
               type="button"
               ref={(element) => (replyButton = element)}
-              aria-expanded={form() === "open" ? "true" : "false"}
+              aria-expanded={isOpen() ? "true" : "false"}
               onClick={toggleForm}
               class="hover:underline"
             >
