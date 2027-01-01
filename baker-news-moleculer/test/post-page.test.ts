@@ -233,6 +233,22 @@ test("saving a reply doesn't take the focus from another form", async () => {
   assert.equal(await newComment().inputValue(), "Still here");
 });
 
+test("text for one post doesn't move to another post", async () => {
+  const otherPost = await addPost(app.db, { authorId, title: "Old bread" });
+  await signIn(page, app, "alice");
+  await open("/");
+  const openPost = (id: number) => page.locator(`a[href="/post/${id}"]`).click();
+  await openPost(otherPost);
+  await newComment().waitFor();
+  await page.getByRole("link", { name: "Baker News" }).click();
+  await openPost(postId);
+  await newComment().fill("Only for fresh bread");
+
+  await page.evaluate(() => history.go(-2));
+  await page.getByText("Old bread").waitFor();
+  assert.equal(await newComment().inputValue(), "");
+});
+
 test("signing out closes the forms", async () => {
   await add("Old comment");
   await signIn(page, app, "alice");
@@ -251,6 +267,28 @@ async function openTab(path: string) {
   await tab.goto(app.url + path, { waitUntil: "networkidle" });
   return tab;
 }
+
+test("after signing out, no reply button says that its form is open", async () => {
+  await add("Tasty");
+  await signIn(page, app, "alice");
+  await open();
+  const reply = comment("Tasty").getByRole("button", { name: "reply", exact: true });
+  await reply.click();
+  assert.equal(await reply.getAttribute("aria-expanded"), "true");
+
+  await page.getByRole("button", { name: "Sign Out" }).click();
+  await newReply("Tasty").waitFor({ state: "detached" });
+  assert.equal(await reply.getAttribute("aria-expanded"), "false");
+});
+
+test("a comment by the longest username fits on a phone", async () => {
+  const longestName = await addUser(app.db, "W".repeat(32));
+  const ownPost = await addPost(app.db, { authorId: longestName });
+  await addComment(app.db, { postId: ownPost, authorId: longestName });
+  await page.setViewportSize({ width: 320, height: 600 });
+  await open(`/post/${ownPost}`);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+});
 
 test("signing out in another tab keeps text that you haven't sent", async () => {
   await add("First");
@@ -461,6 +499,63 @@ test("vote on a comment, and remove the vote", async () => {
   await voteUp.click();
   await comment("Tasty").getByText("4 points").waitFor();
   assert.equal(await voteUp.getAttribute("aria-pressed"), "false");
+});
+
+/** Keeps votes from reaching the server until `release` is called. */
+async function holdVotes() {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    (url) => url.pathname.startsWith("/_serverFn"),
+    async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await released;
+      await route.continue();
+    },
+  );
+  return release;
+}
+
+test("a vote that is saved after you have opened the post is shown there", async () => {
+  await signIn(page, app, "alice");
+  await open("/");
+  const saveVote = await holdVotes();
+  await page.getByRole("button", { name: "Vote up" }).click();
+  await page.getByRole("link", { name: "comments" }).click();
+  await newComment().fill("A draft");
+  saveVote();
+  await page.getByRole("button", { name: "Vote up", pressed: true }).waitFor();
+  await page.getByText("1 points").waitFor();
+  assert.equal(await newComment().inputValue(), "A draft");
+});
+
+test("a vote that is saved while the post is opening is shown there", async () => {
+  await signIn(page, app, "alice");
+  await open("/");
+  const load = await hold("GET");
+  const saveVote = await holdVotes();
+  await page.getByRole("button", { name: "Vote up" }).click();
+  await page.getByRole("link", { name: "comments" }).click();
+  await load.answered; // without the vote
+  saveVote();
+  await page.getByRole("button", { name: "Vote up", pressed: true }).waitFor();
+  load.release();
+  await newComment().waitFor();
+  await page.getByRole("button", { name: "Vote up", pressed: true }).waitFor();
+});
+
+test("a vote on a comment is shown if you leave and come back before it is saved", async () => {
+  await add("Tasty");
+  await signIn(page, app, "alice");
+  await open();
+  const saveVote = await holdVotes();
+  await comment("Tasty").getByRole("button", { name: "Vote up" }).click();
+  await page.getByRole("link", { name: "Baker News" }).click();
+  await newComment().waitFor({ state: "detached" });
+  await page.goBack({ waitUntil: "networkidle" });
+  await newComment().waitFor();
+  saveVote();
+  await comment("Tasty").getByRole("button", { name: "Vote up", pressed: true }).waitFor();
 });
 
 test("a comment that is not allowed stays in the form, with an explanation", async () => {

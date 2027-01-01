@@ -57,6 +57,38 @@ The browser runs in a container (`browser` in [compose.yml](../compose.yml)), be
 first run downloads it, which is about 1 GB. When you update `@playwright/test`, update both versions in `compose.yml`
 as well.
 
+## UI fuzzer
+
+`mise run fuzz` runs [Bombadil](https://github.com/antithesishq/bombadil), which uses the web app like an impatient person.
+It clicks, types, goes back, reloads and resizes the window at random, about 10 times a second. After every step it checks
+the rules for the pages. It uses the built app with its own database, filled with sample data, so your data is not touched.
+
+It is not part of `mise run check` and doesn't run on GitHub, because every run is different. Run it after you change what
+a page does. It stops after a minute, or when a page breaks a rule:
+
+```sh
+mise run fuzz                     # one minute
+mise run fuzz --time 10m          # longer, to search for rare problems
+mise run fuzz --keep-going        # don't stop at the first broken rule
+mise run fuzz --reproduce <trace> # repeat the steps of an earlier run
+```
+
+Each run saves a trace in `fuzz/traces`, and prints the command to open it. You then see every step with a screenshot.
+Repeating a run doesn't always work, because the timing differs. If Bombadil says that the "reproduction and original test
+diverged", try again. The exit code is 2 if a page broke a rule, and 1 if the run itself failed.
+
+The code is in [fuzz](../fuzz):
+
+- [rules.ts](../fuzz/rules.ts) has the rules. Each export is one rule, and its name appears when a page breaks it. Examples
+  are `noSidewaysScrolling` and `unsentTextStays`.
+- [page.ts](../fuzz/page.ts) reads from the page what the rules need, such as the scores and the text in the fields.
+- [actions.ts](../fuzz/actions.ts) decides what Bombadil does, and how often.
+- [run.ts](../fuzz/run.ts) starts the app and Bombadil.
+
+To add a rule, export it from `rules.ts`. Then break the page on purpose, and check that the fuzzer notices. A rule that
+waits for something, such as "the comment appears soon", can pass without checking anything, because the fuzzer often goes
+to another page first.
+
 ## Dead code
 
 `mise run dead-code` looks for unused files, exports and dependencies with [Knip](https://knip.dev/). `mise run check` and

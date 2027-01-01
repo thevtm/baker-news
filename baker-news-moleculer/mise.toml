@@ -86,6 +86,11 @@ description = "Compare pages with the reference images (add --update-snapshots t
 depends = ["services-up", "browser-up"]
 run = "pnpm run test:visual"
 
+[tasks.fuzz]
+description = "Use the web app at random, and check the rules in fuzz/rules.ts (add --time 10m, --keep-going or --reproduce)"
+depends = ["services-up"]
+run = "pnpm run fuzz"
+
 [tasks.browser-up]
 description = "Start the browser for the visual tests and wait until it is ready"
 run = [

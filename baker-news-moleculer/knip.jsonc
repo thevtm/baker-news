@@ -1,5 +1,7 @@
 {
   "$schema": "./node_modules/knip/schema-jsonc.json",
+  // Bombadil checks every export
+  "ignoreIssues": { "fuzz/{rules,actions}.ts": ["exports"] },
   "workspaces": {
     ".": {
       // The runner finds the services by their file name
@@ -9,6 +11,8 @@
         "hotspots/browser-coverage.ts",
         // `mise run dependency-graph` puts it into a page
         "dependency-graph/page.ts",
+        // `mise run fuzz` gives it to Bombadil
+        "fuzz/rules.ts",
       ],
       // Also report unused exports of the services themselves
       "includeEntryExports": true,

@@ -53,7 +53,7 @@ export function PostItem(props: {
             )}
           </Show>
         </div>
-        <div class="text-xs text-gray-500">
+        <div class="text-xs break-words text-gray-500">
           {newest().score} points by {props.post.author.username ?? "unknown user"} {timeAgo(props.post.createdAt)}
           <span aria-hidden="true" class="mx-1">
             |

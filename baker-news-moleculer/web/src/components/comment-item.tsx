@@ -33,6 +33,7 @@ export function CommentItem(props: {
   let replyButton: HTMLButtonElement | undefined;
   // Signing out removes the form, unless it has text, which would be lost
   const canReply = createMemo(() => signedIn() || hasText(textarea));
+  const isOpen = () => canReply() && form() === "open";
 
   function toggleForm() {
     if (!canReply()) return navigate({ to: "/sign-in" });
@@ -71,7 +72,7 @@ export function CommentItem(props: {
           onError={setVoteError}
         />
         <div class="mr-2 min-w-0 text-black">
-          <div class="text-xs text-gray-500">
+          <div class="text-xs break-words text-gray-500">
             {result().score} points by {props.comment.author.username ?? "unknown user"}{" "}
             {timeAgo(props.comment.createdAt)}
             <span aria-hidden="true" class="mx-1">
@@ -80,7 +81,7 @@ export function CommentItem(props: {
             <button
               type="button"
               ref={(element) => (replyButton = element)}
-              aria-expanded={form() === "open" ? "true" : "false"}
+              aria-expanded={isOpen() ? "true" : "false"}
               onClick={toggleForm}
               class="hover:underline"
             >

@@ -39,6 +39,7 @@ mise run repl            # open a REPL connected to the running services (try `n
 mise run lab             # the same in a web page, at http://localhost:3210
 mise run check           # lint, check formatting, type check, look for dead code and run the tests
 mise run test:visual     # compare pages with their reference images
+mise run fuzz            # click and type at random in the web app, and check the rules for its pages
 mise run format          # format the code
 mise run hotspots        # rank the files that change often and are complex
 mise run coverage        # run the tests, and add their coverage to the hotspots
@@ -121,7 +122,7 @@ PostgreSQL uses the same port as in the other Baker News projects, so stop their
 - [Web app](docs/web-app.md): how it is built, submitting posts, live updates and comments
 - [Messages between services](docs/messages.md): events and channels, failed and repeated messages, the post list, the
   comment list, author names and comment counts
-- [Testing](docs/testing.md): the tests, the visual tests and the dead code check
+- [Testing](docs/testing.md): the tests, the visual tests, the UI fuzzer and the dead code check
 - [Hotspots](docs/hotspots.md): find code that may be better rewritten
 - [Dependency graph](docs/dependency-graph.md): see which files depend on each other
 
