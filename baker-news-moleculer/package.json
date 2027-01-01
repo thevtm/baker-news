@@ -55,6 +55,7 @@
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
+    "fast-check": "^5.0.1",
     "knip": "^6.58.0",
     "monocart-coverage-reports": "^3.3.3",
     "oxc-parser": "^0.162.0",
