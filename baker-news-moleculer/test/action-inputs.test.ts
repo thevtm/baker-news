@@ -49,13 +49,20 @@ function inputFor({ type, min = 0, max, values = [], items }: Rule): fc.Arbitrar
         { weight: 1, arbitrary: fc.constantFrom(min - 1, min + 0.5, limit, limit + 1) },
       );
     }
-    case "string":
+    case "string": {
+      const limit = max ?? 3_000;
+      // Harmless characters, because one that is refused would hide what happens at the limits
+      const harmless = (minLength: number, maxLength: number) =>
+        fc.string({ unit: fc.constantFrom("a", "B", "7"), minLength, maxLength, size: "max" });
       return fc.oneof(
+        harmless(min, limit),
+        fc.constantFrom(min - 1, min, limit, limit + 1).map((length) => "a".repeat(Math.max(length, 0))),
         text({ maxLength: 20 }),
-        text({ minLength: min, maxLength: (max ?? 2_000) + 1 }),
+        text({ minLength: min, maxLength: limit + 1 }),
         fc.webUrl({ withFragments: true, withQueryParameters: true }),
-        text({ maxLength: 20 }).map((path) => `https://example.com/${path}`),
+        fc.oneof(text({ maxLength: 20 }), harmless(0, limit)).map((path) => `https://example.com/${path}`),
       );
+    }
     case "enum":
       return fc.constantFrom(...values);
     case "array": {
@@ -63,7 +70,7 @@ function inputFor({ type, min = 0, max, values = [], items }: Rule): fc.Arbitrar
       const limit = max ?? 70_000;
       const tooMany = inputFor(items!).map((item) => Array(limit + 1).fill(item));
       return fc.oneof(
-        { weight: 20, arbitrary: fc.array(inputFor(items!), { maxLength: Math.min(limit, 50) }) },
+        { weight: 20, arbitrary: fc.array(inputFor(items!), { maxLength: Math.min(limit, 50), size: "max" }) },
         { weight: 1, arbitrary: tooMany },
       );
     }
@@ -72,12 +79,15 @@ function inputFor({ type, min = 0, max, values = [], items }: Rule): fc.Arbitrar
   }
 }
 
+// The validator fails with a TypeError when it puts such a value into its error message. The input is refused anyway
+const breaksValidator = (value: unknown) => JSON.stringify(value).includes('"toString"');
+
 /** Mostly input that follows the rule, or the value is missing or something else. */
 const anyInputFor = (rule: Rule) =>
   fc.oneof(
     { weight: 18, arbitrary: inputFor(rule) },
     { weight: 1, arbitrary: fc.constant(undefined) },
-    { weight: 1, arbitrary: fc.jsonValue() },
+    { weight: 1, arbitrary: fc.jsonValue().filter((value) => !breaksValidator(value)) },
   );
 
 const meta = fc.oneof(

@@ -4,6 +4,7 @@ import * as fc from "fast-check";
 export const text = (length: { minLength?: number; maxLength: number }) =>
   fc.string({
     ...length,
+    size: "max", // or it would only make short texts, whatever the longest length is
     unit: fc.oneof(
       { weight: 8, arbitrary: fc.string({ unit: "grapheme-ascii", minLength: 1, maxLength: 1 }) },
       { weight: 1, arbitrary: fc.string({ unit: "grapheme", minLength: 1, maxLength: 1 }) },

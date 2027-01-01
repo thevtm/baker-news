@@ -37,6 +37,7 @@ const PATH = process.env.RANDOM_USE_PATH;
 const REPLAY = process.env.RANDOM_USE_REPLAY;
 const MAX_STEPS = 200; // in one run, including the ones that are not possible at that moment
 const RUN_TIME_LIMIT = 60_000;
+const SIMPLER_RUN_TIME_LIMIT = 20_000; // shorter, because a lost message makes every failing run wait for its limit
 // How long it looks for fewer steps after a failure, in seconds. Repeating a failure needs no search
 const SIMPLIFY = Number(process.env.RANDOM_USE_SIMPLIFY ?? (PATH ? 0 : 120));
 
@@ -85,11 +86,15 @@ class Model {
 /** The services of one run, each on a node of its own, with their own database and NATS namespace. */
 class App {
   namespace = `test-${randomUUID()}`;
-  deadline = Date.now() + RUN_TIME_LIMIT;
+  deadline: number;
   steps: string[] = [];
   database!: Awaited<ReturnType<typeof createTestDatabase>>;
   caller!: ServiceBroker;
   nodes = new Map<ServiceName, ServiceBroker>();
+
+  constructor(timeLimit: number) {
+    this.deadline = Date.now() + timeLimit;
+  }
 
   async start() {
     this.database = await createTestDatabase();
@@ -538,7 +543,7 @@ const explainFailure: fc.Plugin<[Iterable<fc.AsyncCommand<Model, App>>, number]>
   },
 });
 
-const timeout = RUNS * RUN_TIME_LIMIT + SIMPLIFY * 1_000; // only for a step that never ends
+const timeout = (RUNS + 1) * RUN_TIME_LIMIT + SIMPLIFY * 1_000; // only for a step that never ends
 test("the services agree with a record of random use", { timeout }, async () => {
   const constraints = { maxCommands: MAX_STEPS, size: "max", replayPath: REPLAY } as const;
   // Without `noBias`, most runs would have only a few steps
@@ -546,11 +551,14 @@ test("the services agree with a record of random use", { timeout }, async () => 
     fc.oneof(fc.commands(steps, constraints), fc.commands([...steps, ...repairs], constraints)),
   );
   let firstFailure = Infinity;
+  let runs = 0;
 
   const agrees = fc.property(someSteps, choice, async (commands, viewer) => {
     // Every simpler version that passes from now on makes fast-check stop with the simplest one it has found
     if (Date.now() > firstFailure + SIMPLIFY * 1_000) return;
-    const app = new App();
+    // If the repeated steps pass, fast-check would go on with the other versions of them
+    if (runs++ > 0 && PATH && SIMPLIFY === 0) return;
+    const app = new App(firstFailure === Infinity ? RUN_TIME_LIMIT : SIMPLER_RUN_TIME_LIMIT);
     try {
       await app.start();
       const model = new Model();

@@ -45,7 +45,7 @@ signs people in, submits posts, comments, replies and votes. Meanwhile it stops 
 late, and corrects comment counts. It keeps its own simple record of what it did. At the end of each run, the services must
 agree with it. For example, the score of a post must equal its votes.
 
-If a run fails, the test takes up to two more minutes to look for fewer steps that fail too. The error shows these steps
+If a run fails, the test takes about two more minutes to look for fewer steps that fail too. The error shows these steps
 and a command that repeats them. The command repeats the same steps, but not their exact timing. You can change a few things:
 
 ```sh
