@@ -8,6 +8,8 @@ Run the commands in this folder. All paths start here too. The rules for the who
 - Run `mise run check`: lint, format, types, dead code and tests. Fix what fails, and never skip a test to make it pass.
 - If you changed how a page looks, also run `mise run test:visual`. Replace the reference images only if the change is
   intended.
+- If you changed what a page does, also run `mise run fuzz`. If a page should now follow another rule, change
+  `fuzz/rules.ts`. Never weaken a rule only to make it pass.
 - Update the documentation in the same change: `README.md` for setup, and `docs/` for how things work.
 
 `mise run format` fixes the formatting. Claude Code runs the lint, format and type checks by itself before it finishes,
@@ -21,7 +23,7 @@ Without mise, use Node 24 and pnpm 12, start PostgreSQL and NATS with `docker co
 - `README.md`: setup, commands, and the steps to add a service
 - `docs/messages.md`: before you send or handle a message between services
 - `docs/web-app.md`: before you change a page or a server function
-- `docs/testing.md`: the kinds of tests, and the visual tests
+- `docs/testing.md`: the kinds of tests, the visual tests and the UI fuzzer
 
 ## Services
 

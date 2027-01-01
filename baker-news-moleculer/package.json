@@ -24,6 +24,7 @@
     "typecheck": "tsc && tsc -p web",
     "test": "pnpm run build && node --test \"**/*.test.ts\"",
     "test:visual": "pnpm run build && playwright test",
+    "fuzz": "pnpm run build && node fuzz/run.ts",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
@@ -47,6 +48,7 @@
     "tiny-invariant": "^1.3.3"
   },
   "devDependencies": {
+    "@antithesishq/bombadil": "0.9.0",
     "@faker-js/faker": "^10.6.0",
     "@moleculer/lab": "^1.0.0",
     "@playwright/test": "1.63.0",

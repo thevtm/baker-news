@@ -13,5 +13,5 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true
   },
-  "include": ["*.config.ts", "db", "dependency-graph", "hotspots", "lab", "messages", "services", "test"]
+  "include": ["*.config.ts", "db", "dependency-graph", "fuzz", "hotspots", "lab", "messages", "services", "test"]
 }
