@@ -252,6 +252,15 @@ async function openTab(path: string) {
   return tab;
 }
 
+test("a comment by the longest username fits on a phone", async () => {
+  const longestName = await addUser(app.db, "W".repeat(32));
+  const ownPost = await addPost(app.db, { authorId: longestName });
+  await addComment(app.db, { postId: ownPost, authorId: longestName });
+  await page.setViewportSize({ width: 320, height: 600 });
+  await open(`/post/${ownPost}`);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+});
+
 test("signing out in another tab keeps text that you haven't sent", async () => {
   await add("First");
   await add("Second");

@@ -71,7 +71,7 @@ export function CommentItem(props: {
           onError={setVoteError}
         />
         <div class="mr-2 min-w-0 text-black">
-          <div class="text-xs text-gray-500">
+          <div class="text-xs break-words text-gray-500">
             {result().score} points by {props.comment.author.username ?? "unknown user"}{" "}
             {timeAgo(props.comment.createdAt)}
             <span aria-hidden="true" class="mx-1">
