@@ -6,7 +6,7 @@ import type { ServiceBroker } from "moleculer";
 
 import { call, type EventContext, type Messages } from "#services/actions.ts";
 import type { Vote } from "#services/vote.ts";
-import { addPost, startBroker } from "#test/helpers/broker.ts";
+import { addPost, addPostWithVotes, startBroker } from "#test/helpers/broker.ts";
 import { createTestDatabase } from "#test/helpers/database.ts";
 
 import type { PostScore } from "./contract.ts";
@@ -181,7 +181,7 @@ test("every change of vote updates the score", async () => {
 });
 
 test("sends the full score to other services when it changes", async () => {
-  const id = await addPost(database.db, { score: 10 });
+  const id = await addPostWithVotes(database.db, { score: 10 });
   await vote(id, "up");
   await vote(id, "up"); // changes nothing
   await vote(id, "down");
@@ -194,7 +194,7 @@ test("sends the full score to other services when it changes", async () => {
 });
 
 test("returns the current scores of the requested posts", async () => {
-  const id = await addPost(database.db, { score: 3 });
+  const id = await addPostWithVotes(database.db, { score: 3 });
   await addPost(database.db);
   await vote(id, "up");
 
@@ -231,6 +231,46 @@ test("votes sent at the same time are all counted once", async () => {
   const last = sentScores.toSorted((a, b) => a.scoreVersion - b.scoreVersion).at(-1);
   assert.equal(new Set(sentScores.map((score) => score.scoreVersion)).size, 20);
   assert.deepEqual(last, { id, score: 20, scoreVersion: 20 });
+});
+
+test("refuses a vote on a post whose score was already wrong", async () => {
+  const id = await addPostWithVotes(database.db, { score: 2 });
+  await database.db.update(posts).set({ score: 5 });
+  await assert.rejects(vote(id, "up"), { message: /The score of post \d+ is 5, but its votes add up to 2/ });
+  assert.equal(await database.db.$count(postVotes), 2);
+});
+
+test("undoes a vote that makes the score wrong", async () => {
+  const id = await addPostWithVotes(database.db, { score: 2 });
+  // Stands for a mistake in the code: the database counts each vote twice
+  await database.db.execute(sql`
+    create function count_twice() returns trigger language plpgsql as $$
+    begin new.score := new.score + new.score - old.score; return new; end $$`);
+  await database.db.execute(sql`
+    create trigger count_twice before update on ${posts} for each row execute function count_twice()`);
+  try {
+    await assert.rejects(vote(id, "up"), { message: /The score of post \d+ is 4, but its votes add up to 3/ });
+  } finally {
+    await database.db.execute(sql`drop function count_twice cascade`);
+  }
+
+  const [post] = await database.db.select().from(posts);
+  assert.deepEqual([post?.score, post?.version], [2, 0]);
+  assert.equal(await database.db.$count(postVotes), 2);
+  assert.equal(await database.db.$count(postsOutbox), 0);
+  assert.deepEqual(sentScores, []);
+});
+
+test("doesn't save a new post that breaks a rule", async () => {
+  // Stands for a mistake in the code: a new post starts with a score, but without votes
+  await database.db.execute(sql`alter table ${posts} alter column score set default 1`);
+  try {
+    await assert.rejects(create("A post"), { message: /The score of post \d+ is 1, but its votes add up to 0/ });
+  } finally {
+    await database.db.execute(sql`alter table ${posts} alter column score set default 0`);
+  }
+  assert.equal(await database.db.$count(posts), 0);
+  assert.equal(await database.db.$count(postsOutbox), 0);
 });
 
 test("voting needs a signed-in user", async () => {

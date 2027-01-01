@@ -13,6 +13,7 @@ import { users } from "#services/users/schema.ts";
 import {
   addComment,
   addComments,
+  addCommentWithVotes,
   addPost,
   addUser,
   deleteComments,
@@ -486,7 +487,7 @@ test("a comment sent before the page knows that you signed in again is shown", a
 });
 
 test("vote on a comment, and remove the vote", async () => {
-  await add("Tasty", undefined, 4);
+  await addCommentWithVotes(app.db, { postId, authorId, content: "Tasty", score: 4 });
   await signIn(page, app, "alice");
   await open();
   const voteUp = comment("Tasty").getByRole("button", { name: "Vote up" });

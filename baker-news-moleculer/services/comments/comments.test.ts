@@ -302,6 +302,49 @@ test("votes sent at the same time are all counted once", async () => {
   assert.equal((await list()).comments[0]?.score, 20);
 });
 
+test("refuses a vote on a comment whose score was already wrong", async () => {
+  const id = await addComment({ score: 5 });
+  await assert.rejects(vote(id, "up"), { message: /The score of comment \d+ is 5, but its votes add up to 0/ });
+  assert.equal(await database.db.$count(commentVotes), 0);
+});
+
+test("undoes a vote that makes the score wrong", async () => {
+  const id = await addComment();
+  // Stands for a mistake in the code: the database ignores the new score
+  await database.db.execute(sql`
+    create function keep_score() returns trigger language plpgsql as $$
+    begin new.score := old.score; return new; end $$`);
+  await database.db.execute(sql`
+    create trigger keep_score before update on ${comments} for each row execute function keep_score()`);
+  try {
+    await assert.rejects(vote(id, "down"), { message: /The score of comment \d+ is 0, but its votes add up to -1/ });
+  } finally {
+    await database.db.execute(sql`drop function keep_score cascade`);
+  }
+
+  assert.equal(await database.db.$count(commentVotes), 0);
+  assert.equal(await database.db.$count(commentsOutbox), 0);
+});
+
+test("refuses a vote on a reply that is on another post than its parent", async () => {
+  const parent = await addComment({ postId: OTHER_POST_ID });
+  const id = await addComment({ parentId: parent });
+  await assert.rejects(vote(id, "up"), { message: /is on post 1, but its parent is on post 2/ });
+  await vote(parent, "up");
+});
+
+test("doesn't save a new comment that breaks a rule", async () => {
+  // Stands for a mistake in the code: a new comment starts with a score, but without votes
+  await database.db.execute(sql`alter table ${comments} alter column score set default 1`);
+  try {
+    await assert.rejects(create("A comment"), { message: /The score of comment \d+ is 1, but its votes add up to 0/ });
+  } finally {
+    await database.db.execute(sql`alter table ${comments} alter column score set default 0`);
+  }
+  assert.equal(await database.db.$count(comments), 0);
+  assert.equal(await database.db.$count(commentsOutbox), 0);
+});
+
 test("voting on a missing comment fails", async () => {
   await assert.rejects(vote(MISSING_ID, "up"), { code: 404, type: "COMMENT_NOT_FOUND" });
 });

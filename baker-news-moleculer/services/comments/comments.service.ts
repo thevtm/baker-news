@@ -2,11 +2,13 @@ import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
 import invariant from "tiny-invariant";
 
+import { keepInvariants } from "#db/invariants.ts";
 import type { DatabaseSettings } from "#db/mixin.ts";
 import { type OutboxVars, OutboxWriterMixin, saveMessages } from "#db/outbox.ts";
 import { type ActionContext, type ActionResult, broadcast, call } from "#services/actions.ts";
 
 import { rebuildCommentList, saveCommentChanged } from "./comment-list.ts";
+import { checkComment } from "./invariants.ts";
 import { commentList, comments, commentsOutbox, commentVotes } from "./schema.ts";
 
 // With the longest comments, a page is about 600 KB. NATS refuses messages of more than 1 MB.
@@ -173,6 +175,7 @@ const CommentsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
             .values({ postId, parentId, content, authorId: user.id })
             .returning();
           invariant(comment, "The insert must return the new comment");
+          await checkComment(tx, comment.id);
           await saveCommentChanged(tx, comment);
           // The posts service counts the comments of each post
           await saveMessages(tx, commentsOutbox, "comments.created", [{ id: comment.id, postId }]);
@@ -212,21 +215,23 @@ const CommentsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
           const previousVote = previous?.type ?? "none";
           if (vote === previousVote) return { id, score: comment.score, vote };
 
-          if (vote === "none") {
-            await tx.delete(commentVotes).where(thisVote);
-          } else if (previousVote === "none") {
-            await tx.insert(commentVotes).values({ commentId: id, userId: user.id, type: vote });
-          } else {
-            await tx.update(commentVotes).set({ type: vote }).where(thisVote);
-          }
-
           const score = comment.score + voteValues[vote] - voteValues[previousVote];
-          const [updated] = await tx
-            .update(comments)
-            .set({ score, version: sql`${comments.version} + 1` })
-            .where(thisComment)
-            .returning();
-          invariant(updated, "The update must return the comment, which is locked");
+          const updated = await keepInvariants(tx, checkComment, id, async () => {
+            if (vote === "none") {
+              await tx.delete(commentVotes).where(thisVote);
+            } else if (previousVote === "none") {
+              await tx.insert(commentVotes).values({ commentId: id, userId: user.id, type: vote });
+            } else {
+              await tx.update(commentVotes).set({ type: vote }).where(thisVote);
+            }
+            const [updated] = await tx
+              .update(comments)
+              .set({ score, version: sql`${comments.version} + 1` })
+              .where(thisComment)
+              .returning();
+            invariant(updated, "The update must return the comment, which is locked");
+            return updated;
+          });
           await saveCommentChanged(tx, updated);
           return { id, score, vote };
         });

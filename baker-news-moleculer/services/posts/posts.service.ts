@@ -4,11 +4,13 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Errors, type ServiceSchema } from "moleculer";
 import invariant from "tiny-invariant";
 
+import { keepInvariants } from "#db/invariants.ts";
 import type { DatabaseSettings } from "#db/mixin.ts";
 import { type OutboxVars, OutboxWriterMixin } from "#db/outbox.ts";
 import { type ActionContext, type ActionResult, broadcast, type Meta } from "#services/actions.ts";
 
 import type { Post } from "./contract.ts";
+import { checkPost } from "./invariants.ts";
 import { rebuildPostList, savePostChanged } from "./post-list.ts";
 import { authors, postList, posts, postVotes } from "./schema.ts";
 
@@ -157,6 +159,7 @@ const PostsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
         const id = await this.outbox.transaction(async (tx) => {
           const [post] = await tx.insert(posts).values({ title, url, authorId: user.id }).returning();
           invariant(post, "The insert must return the new post");
+          await checkPost(tx, post.id);
           await savePostChanged(tx, post);
           return post.id;
         });
@@ -211,22 +214,24 @@ const PostsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
           const previousVote = previous?.type ?? "none";
           if (vote === previousVote) return { ...post, vote, changed: false };
 
-          if (vote === "none") {
-            await tx.delete(postVotes).where(thisVote);
-          } else if (previousVote === "none") {
-            await tx.insert(postVotes).values({ postId: id, userId: user.id, type: vote });
-          } else {
-            await tx.update(postVotes).set({ type: vote }).where(thisVote);
-          }
-
           const score = post.score + voteValues[vote] - voteValues[previousVote];
           const scoreVersion = post.scoreVersion + 1;
-          const [updated] = await tx
-            .update(posts)
-            .set({ score, scoreVersion, version: sql`${posts.version} + 1` })
-            .where(eq(posts.id, id))
-            .returning();
-          invariant(updated, "The update must return the post, which is locked");
+          const updated = await keepInvariants(tx, checkPost, id, async () => {
+            if (vote === "none") {
+              await tx.delete(postVotes).where(thisVote);
+            } else if (previousVote === "none") {
+              await tx.insert(postVotes).values({ postId: id, userId: user.id, type: vote });
+            } else {
+              await tx.update(postVotes).set({ type: vote }).where(thisVote);
+            }
+            const [updated] = await tx
+              .update(posts)
+              .set({ score, scoreVersion, version: sql`${posts.version} + 1` })
+              .where(eq(posts.id, id))
+              .returning();
+            invariant(updated, "The update must return the post, which is locked");
+            return updated;
+          });
           await savePostChanged(tx, updated);
           return { id, score, scoreVersion, vote, changed: true };
         });
