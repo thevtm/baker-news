@@ -8,6 +8,8 @@ import { type ActionContext, type ActionResult, broadcast } from "#services/acti
 
 import { users, usersOutbox } from "./schema.ts";
 
+const MAX_INTEGER = 2 ** 31 - 1; // of a PostgreSQL integer
+
 const publicColumns = { id: users.id, username: users.username };
 
 /** User accounts. Answers requests, and leaves the work in the background to the `users--worker` service. */
@@ -46,7 +48,9 @@ const UsersService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
 
     /** Finds users by ID, in any order. Used by other services to show names. */
     getMany: {
-      params: { ids: { type: "array", items: "number|integer" } },
+      params: {
+        ids: { type: "array", max: 1_000, items: { type: "number", integer: true, min: 1, max: MAX_INTEGER } },
+      },
       handler(ctx: ActionContext<"users.getMany">): ActionResult<"users.getMany"> {
         return this.db.select(publicColumns).from(users).where(inArray(users.id, ctx.params.ids)).execute();
       },

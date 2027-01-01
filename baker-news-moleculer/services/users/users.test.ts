@@ -119,7 +119,7 @@ test("getMany finds users by ID", async () => {
 });
 
 test("getMany rejects invalid IDs", async () => {
-  for (const ids of [undefined, 1, ["1"], [1.5], [null]]) {
+  for (const ids of [undefined, 1, ["1"], [0], [1.5], [2 ** 31], [null], Array(1_001).fill(1)]) {
     await assert.rejects(broker.call("users.getMany", { ids }), { code: 422 }, JSON.stringify(ids));
   }
 });
