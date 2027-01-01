@@ -145,7 +145,8 @@ const PostsService: ServiceSchema<DatabaseSettings, object, OutboxVars> = {
     /** Creates a post by the signed-in user and returns its ID. Several posts can have the same title or link */
     create: {
       params: {
-        title: { type: "string", trim: true, min: 5, max: 255 },
+        // Control characters are not text, and PostgreSQL can't store all of them. Tabs and line breaks do no harm.
+        title: { type: "string", trim: true, min: 5, max: 255, pattern: /^[\P{Cc}\t\n\r]*$/u },
         url: { type: "string", custom: checkUrl },
       },
       async handler(ctx: ActionContext<"posts.create">): ActionResult<"posts.create"> {
