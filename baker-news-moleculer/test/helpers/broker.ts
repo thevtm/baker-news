@@ -60,6 +60,20 @@ export async function addPost(db: Database, values: Partial<typeof posts.$inferI
   return post!.id;
 }
 
+/** The votes of other users that add up to a score, which can't be negative. */
+const votesFor = (score: number) =>
+  Array.from({ length: score }, (_, i) => ({ userId: 1_000_000 + i, type: "up" as const }));
+
+/**
+ * Adds a post as `addPost` does, and the votes for its score. Use it if the test votes on the post, because the service
+ * refuses a vote if the score is wrong.
+ */
+export async function addPostWithVotes(db: Database, values: Parameters<typeof addPost>[1] & { score: number }) {
+  const postId = await addPost(db, values);
+  await db.insert(postVotes).values(votesFor(values.score).map((vote) => ({ postId, ...vote })));
+  return postId;
+}
+
 /** Checks whether the post list shows the newest version of every post. */
 export async function isPostListCurrent(db: Database) {
   const behind = await db
@@ -98,6 +112,13 @@ export async function addComments(db: Database, values: NewComment[]) {
 export async function addComment(db: Database, values: NewComment) {
   const [id] = await addComments(db, [values]);
   return id!;
+}
+
+/** Adds a comment and the votes for its score, for the same reason as in `addPostWithVotes`. */
+export async function addCommentWithVotes(db: Database, values: NewComment & { score: number }) {
+  const commentId = await addComment(db, values);
+  await db.insert(commentVotes).values(votesFor(values.score).map((vote) => ({ commentId, ...vote })));
+  return commentId;
 }
 
 /** Checks whether the comment list shows the newest version of every comment. */

@@ -8,7 +8,7 @@ import PostsService from "#services/posts/posts.service.ts";
 import { posts, postVotes } from "#services/posts/schema.ts";
 import { users } from "#services/users/schema.ts";
 
-import { addPost, addUser, deletePosts } from "./helpers/broker.ts";
+import { addPost, addPostWithVotes, addUser, deletePosts } from "./helpers/broker.ts";
 import { signIn, startWebApp, type WebApp } from "./helpers/web.ts";
 
 // Uses the built web app in a real browser
@@ -68,7 +68,7 @@ const setHidden = (hidden: boolean) =>
   }, hidden);
 
 test("sign in, vote, remove the vote and sign out", async () => {
-  await addPost(app.db, { authorId, title: "Fresh bread", score: 4 });
+  await addPostWithVotes(app.db, { authorId, title: "Fresh bread", score: 4 });
   await signIn(page, app, "alice");
   await page.getByText("alice", { exact: true }).waitFor();
 
@@ -89,8 +89,8 @@ test("sign in, vote, remove the vote and sign out", async () => {
 });
 
 test("a vote updates the score in other browsers, and the posts keep their place", async () => {
-  await addPost(app.db, { authorId, title: "Fresh bread", score: 2 });
-  const id = await addPost(app.db, { authorId, title: "Old bread", score: 1 });
+  await addPostWithVotes(app.db, { authorId, title: "Fresh bread", score: 2 });
+  const id = await addPostWithVotes(app.db, { authorId, title: "Old bread", score: 1 });
   await signIn(page, app, "alice");
 
   const otherPage = await browser.newPage();

@@ -138,6 +138,27 @@ mise run db:generate # create a migration in db/migrations
 mise run db:migrate  # apply it
 ```
 
+### Invariants
+
+An invariant is a rule that must always hold, such as "the score of a post equals its votes". The rules for posts and
+comments are in the `invariants.ts` file of their service. `keepInvariants` in [db/invariants.ts](db/invariants.ts) wraps
+a change, and checks the rules right before and right after it:
+
+```ts
+await this.outbox.transaction(async (tx) => {
+  // First lock the post with `.for("update")`
+  await keepInvariants(tx, checkPost, id, async () => {
+    // Change the post and its votes
+  });
+});
+```
+
+If a check fails, the transaction is undone and the action fails with an error that says what is wrong. So nobody can vote
+on a post with a wrong score until someone corrects it.
+
+The comment count of a post is not an invariant, because it may be a few seconds behind. A
+[regular check](docs/messages.md#comment-counts) corrects it instead.
+
 ## Add a service
 
 1. Create `services/<name>/<name>.service.ts` and export the service schema as the default export.

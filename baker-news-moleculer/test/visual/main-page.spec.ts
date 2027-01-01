@@ -2,7 +2,7 @@ import { type Page, test } from "@playwright/test";
 
 import { postVotes } from "#services/posts/schema.ts";
 import { users } from "#services/users/schema.ts";
-import { addPost, addUser, deletePosts } from "#test/helpers/broker.ts";
+import { addPost, addPostWithVotes, addUser, deletePosts } from "#test/helpers/broker.ts";
 import { signIn, startWebApp, type WebApp } from "#test/helpers/web.ts";
 
 import { expectScreenshot } from "./screenshot.ts";
@@ -51,8 +51,13 @@ test("signed in, with votes", async ({ page }) => {
 });
 
 test("a new score after another person votes", async ({ page, browser }) => {
-  await addPostWithAge("Fresh bread", 2, 1);
-  await addPostWithAge("Old bread", 2, 2);
+  for (const [title, hours] of [
+    ["Fresh bread", 1],
+    ["Old bread", 2],
+  ] as const) {
+    const createdAt = new Date(Date.now() - hours * HOUR);
+    await addPostWithVotes(app.db, { authorId: userId, title, score: 2, createdAt });
+  }
   await signIn(page, app, "alice");
   await openMainPage(page);
 
