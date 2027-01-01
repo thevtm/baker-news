@@ -233,6 +233,22 @@ test("saving a reply doesn't take the focus from another form", async () => {
   assert.equal(await newComment().inputValue(), "Still here");
 });
 
+test("text for one post doesn't move to another post", async () => {
+  const otherPost = await addPost(app.db, { authorId, title: "Old bread" });
+  await signIn(page, app, "alice");
+  await open("/");
+  const openPost = (id: number) => page.locator(`a[href="/post/${id}"]`).click();
+  await openPost(otherPost);
+  await newComment().waitFor();
+  await page.getByRole("link", { name: "Baker News" }).click();
+  await openPost(postId);
+  await newComment().fill("Only for fresh bread");
+
+  await page.evaluate(() => history.go(-2));
+  await page.getByText("Old bread").waitFor();
+  assert.equal(await newComment().inputValue(), "");
+});
+
 test("signing out closes the forms", async () => {
   await add("Old comment");
   await signIn(page, app, "alice");

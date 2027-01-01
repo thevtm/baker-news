@@ -15,6 +15,8 @@ const root = getRouteApi("__root__");
 export const Route = createFileRoute("/post/$id")({
   validateSearch: validatePageSearch,
   loaderDeps: ({ search: { page } }) => ({ page }),
+  // Another post gets forms of its own, or it would show the text that you wrote for this one
+  remountDeps: ({ params }) => params,
   loader: async (context) => {
     const { params, deps } = context;
     const data = await loadOrKeep(context, () =>
